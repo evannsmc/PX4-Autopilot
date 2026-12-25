@@ -2982,7 +2982,24 @@ void Commander::manualControlCheck()
 
 void Commander::offboardControlCheck()
 {
+	const offboard_control_mode_s previous = _offboard_control_mode_sub.get();
+
 	if (_offboard_control_mode_sub.update()) {
+		const offboard_control_mode_s &current = _offboard_control_mode_sub.get();
+
+		// The type of offboard control decides which controllers run. Update
+		// vehicle_control_mode now rather than at the next 2 Hz refresh: when
+		// direct actuator control ends, nothing drives the motors until then.
+		if (current.position != previous.position
+		    || current.velocity != previous.velocity
+		    || current.acceleration != previous.acceleration
+		    || current.attitude != previous.attitude
+		    || current.body_rate != previous.body_rate
+		    || current.thrust_and_torque != previous.thrust_and_torque
+		    || current.direct_actuator != previous.direct_actuator) {
+			_status_changed = true;
+		}
+
 		if (_failsafe_flags.offboard_control_signal_lost) {
 			// Run arming checks immediately to allow for offboard mode activation
 			_status_changed = true;
