@@ -1,4 +1,5 @@
-# Pontryagin Gradient Flow controller status. Logged for tuning, not bridged to DDS.
+# Pontryagin Gradient Flow controller status. The companion uses the flags to check that
+# its expansions arrive before it hands over the motors.
 
 uint64 timestamp	# [us] time since system start (microseconds)
 
@@ -17,7 +18,9 @@ float32 payload_age_ms	# [ms] round trip age of the estimate the MPC solved on;
 uint8 flags		# see FLAG_* below
 
 uint8 FLAG_FLOW_ACTIVE = 1	# flow integrating and driving the motors
-uint8 FLAG_PAYLOAD_STALE = 2	# no fresh value expansion, holding last input
+uint8 FLAG_PAYLOAD_STALE = 2	# no fresh value expansion, holding the mean thrust
 uint8 FLAG_RESET_GATE = 4	# estimator reset, flow gated to zero order hold
 uint8 FLAG_ZOH_MODE = 8		# PGF_FLOW_EN disabled, replaying u0 directly
 uint8 FLAG_SEQ_MISMATCH = 16	# gradient and Hessian messages out of sync
+uint8 FLAG_NOT_READY = 32	# no expansion yet, no valid state, or no valid vehicle model
+uint8 FLAG_ENGAGED = 64		# this module is driving the motors

@@ -53,10 +53,10 @@ param set-default PGF_THR_B 2.179888
 param set-default PGF_THR_C 0.192343
 param set-default PGF_UMAX 8.5486
 
-param set-default PGF_R 0.5
+param set-default PGF_R 0.1
 param set-default PGF_ALPHA_C 20.0
 param set-default PGF_WPROX 0.0
-param set-default PGF_TOUT 300.0
+param set-default PGF_TOUT 100.0
 
 # The companion's heartbeat is the kill switch, exactly as on the vehicle.
 param set-default COM_OF_LOSS_T 0.5

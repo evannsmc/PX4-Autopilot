@@ -56,6 +56,19 @@ PARAM_DEFINE_INT32(PGF_EN, 0);
 PARAM_DEFINE_INT32(PGF_FLOW_EN, 1);
 
 /**
+ * Correct the flow's bias at the MPC solution
+ *
+ * Not in the paper. The value estimates leave a residual proportional to the
+ * MPC grid step even at the MPC's own solution, which costs a little accuracy
+ * when the model is perfect. This fades that residual out over each interval.
+ * It also gives up part of the flow's advantage under model error.
+ *
+ * @boolean
+ * @group PGF
+ */
+PARAM_DEFINE_INT32(PGF_BIAS_EN, 0);
+
+/**
  * Flow gain coefficient
  *
  * The flow drives the optimality residual as Qdot_u = -alpha Q_u, with
@@ -99,16 +112,16 @@ PARAM_DEFINE_FLOAT(PGF_WPROX, 0.0f);
 /**
  * Value expansion timeout
  *
- * Beyond this age the flow holds its last input instead of integrating a stale
- * expansion. It does not stop the motors: the companion computer's offboard
- * heartbeat is what turns a sustained dropout into a failsafe.
+ * Without a new expansion for this long, every rotor gets the mean of the last
+ * thrusts: the vehicle keeps its lift but no torque. That only bridges the time
+ * until commander's offboard-loss failsafe (COM_OF_LOSS_T) takes over.
  *
  * @unit ms
  * @min 20.0
  * @max 2000.0
  * @group PGF
  */
-PARAM_DEFINE_FLOAT(PGF_TOUT, 300.0f);
+PARAM_DEFINE_FLOAT(PGF_TOUT, 100.0f);
 
 /**
  * Vehicle mass
@@ -153,8 +166,9 @@ PARAM_DEFINE_FLOAT(PGF_IZZ, 0.0f);
 /**
  * Rotor torque to thrust ratio
  *
- * Yaw torque produced per Newton of rotor thrust. Equal to the magnitude of
- * CA_ROTORn_KM; the sign comes from the per-rotor spin parameters.
+ * Yaw torque produced per Newton of rotor thrust. A physical value, unlike the
+ * default CA_ROTORn_KM of 0.05, which only has to scale the yaw loop. The sign
+ * comes from the per-rotor spin parameters.
  *
  * @unit m
  * @min 0.0
@@ -286,9 +300,8 @@ PARAM_DEFINE_FLOAT(PGF_M3_S, -1.0f);
  * Thrust curve quadratic coefficient
  *
  * Per-rotor thrust as T = PGF_THR_A eta^2 + PGF_THR_B eta + PGF_THR_C, with eta
- * the normalized motor command. Fit from bench data by
- * quadrotor-flight-stack/scripts/fit_thrust_map.py. Set THR_MDL_FAC to 0 so PX4
- * does not apply a second curve on top of this one.
+ * the normalized motor command. THR_MDL_FAC must be the value it had when this
+ * was fitted: 0 for bench data from quadrotor-flight-stack/scripts/fit_thrust_map.py.
  *
  * @unit N
  * @min 0.0
@@ -309,11 +322,11 @@ PARAM_DEFINE_FLOAT(PGF_THR_B, 0.0f);
 /**
  * Thrust curve constant term
  *
- * Thrust an armed rotor produces at zero command, i.e. at ESC idle. Also used as
- * the lower thrust limit, since the vehicle cannot command less.
+ * Thrust an armed rotor produces at zero command, i.e. at ESC idle. The lower
+ * thrust limit is the larger of this and PGF_UMIN. Negative when the fitted
+ * curve crosses zero thrust at a positive command.
  *
  * @unit N
- * @min 0.0
  * @decimal 4
  * @group PGF
  */
@@ -331,3 +344,16 @@ PARAM_DEFINE_FLOAT(PGF_THR_C, 0.0f);
  * @group PGF
  */
 PARAM_DEFINE_FLOAT(PGF_UMAX, 0.0f);
+
+/**
+ * Minimum per-rotor thrust
+ *
+ * MUST equal motor_model.min_thrust in the companion's vehicle yaml. Only needed
+ * when PGF_THR_C is below the thrust the rotor makes at idle.
+ *
+ * @unit N
+ * @min 0.0
+ * @decimal 3
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_UMIN, 0.0f);

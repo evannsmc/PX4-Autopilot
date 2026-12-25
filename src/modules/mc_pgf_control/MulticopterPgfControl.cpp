@@ -100,57 +100,76 @@ void MulticopterPgfControl::updateParameters()
 	cfg.r_scalar = _param_pgf_r.get();
 	cfg.alpha_c = _param_pgf_alpha_c.get();
 	cfg.w_prox = _param_pgf_wprox.get();
-	cfg.u_min = _thrust_c;                    // an armed rotor always spins
+	// An armed rotor always spins, so it cannot make less than the curve's
+	// constant term. A fit can also have a negative constant term, which says
+	// nothing about idle thrust: PGF_UMIN sets the floor then.
+	cfg.u_min = math::max(_param_pgf_umin.get(), _thrust_c, 0.f);
 	cfg.u_max = _param_pgf_umax.get();
+	cfg.bias_correction = _param_pgf_bias_en.get();
 	_flow.setConfig(cfg);
 }
 
-bool MulticopterPgfControl::updatePayload()
+void MulticopterPgfControl::updatePayload()
 {
 	pgf_value_expansion_s exp;
 
 	if (_value_expansion_sub.update(&exp)) {
+		bool finite = true;
+
 		for (int i = 0; i < NX; i++) {
-			_payload.x0(i) = exp.x0[i];
-			_payload.x1(i) = exp.x1[i];
-			_payload.s0(i) = exp.s0[i];
-			_payload.s1(i) = exp.s1[i];
+			_pending.x0(i) = exp.x0[i];
+			_pending.x1(i) = exp.x1[i];
+			_pending.s0(i) = exp.s0[i];
+			_pending.s1(i) = exp.s1[i];
+			finite = finite && PX4_ISFINITE(exp.x0[i]) && PX4_ISFINITE(exp.x1[i])
+				 && PX4_ISFINITE(exp.s0[i]) && PX4_ISFINITE(exp.s1[i]);
 		}
 
 		for (int i = 0; i < NU; i++) {
-			_payload.u0(i) = exp.u0[i];
-			_payload.u_nom0(i) = exp.u_nom0[i];
-			_payload.u_nom1(i) = exp.u_nom1[i];
+			_pending.u0(i) = exp.u0[i];
+			_pending.u_nom0(i) = exp.u_nom0[i];
+			_pending.u_nom1(i) = exp.u_nom1[i];
+			finite = finite && PX4_ISFINITE(exp.u0[i]) && PX4_ISFINITE(exp.u_nom0[i])
+				 && PX4_ISFINITE(exp.u_nom1[i]);
 		}
 
-		_payload.dtau = exp.dtau;
+		_pending.dtau = exp.dtau;
+		_pending_sample_timestamp = exp.timestamp_sample;
 		_expansion_seq = exp.seq;
-		_sample_timestamp = exp.timestamp_sample;
-		// Arrival time, not the embedded stamp: the uXRCE client already
-		// removed its clock offset from timestamp_sample, but the flow's
-		// staleness decision should not depend on that offset being good.
-		_payload_arrival = hrt_absolute_time();
-		_have_expansion = exp.solver_status == 0 && exp.dtau > 0.f;
+		_have_expansion = finite && exp.solver_status == 0 && PX4_ISFINITE(exp.dtau) && exp.dtau > 0.f;
 	}
 
 	pgf_value_hessian_s hess;
 
 	if (_value_hessian_sub.update(&hess)) {
+		bool finite = true;
 		int k = 0;
 
 		for (int i = 0; i < NX; i++) {
 			for (int j = i; j < NX; j++) {
-				_payload.S0(i, j) = hess.s0_upper[k];
-				_payload.S0(j, i) = hess.s0_upper[k];
+				_pending.S0(i, j) = hess.s0_upper[k];
+				_pending.S0(j, i) = hess.s0_upper[k];
+				finite = finite && PX4_ISFINITE(hess.s0_upper[k]);
 				k++;
 			}
 		}
 
 		_hessian_seq = hess.seq;
-		_have_hessian = true;
+		_have_hessian = finite;
 	}
 
-	return _have_expansion && _have_hessian;
+	// The two halves arrive separately. Switch to the new expansion only when
+	// both belong to the same solve, so the flow never mixes two of them.
+	if (_have_expansion && _have_hessian && _expansion_seq == _hessian_seq) {
+		_payload = _pending;
+		_sample_timestamp = _pending_sample_timestamp;
+		// Arrival time, not the embedded stamp: the uXRCE client already
+		// removed its clock offset from timestamp_sample, but the flow's
+		// staleness decision should not depend on that offset being good.
+		_payload_arrival = hrt_absolute_time();
+		_have_expansion = false;
+		_have_hessian = false;
+	}
 }
 
 bool MulticopterPgfControl::estimatorReset(const vehicle_local_position_s &pos,
@@ -253,7 +272,7 @@ void MulticopterPgfControl::publishActuators(const InputVector &u)
 }
 
 void MulticopterPgfControl::publishStatus(const InputVector &u, const FlowDiagnostics &diag,
-		float frac)
+		float frac, bool ready)
 {
 	pgf_status_s msg{};
 	msg.seq = _expansion_seq;
@@ -288,6 +307,10 @@ void MulticopterPgfControl::publishStatus(const InputVector &u, const FlowDiagno
 
 	if (_expansion_seq != _hessian_seq) { flags |= pgf_status_s::FLAG_SEQ_MISMATCH; }
 
+	if (!ready) { flags |= pgf_status_s::FLAG_NOT_READY; }
+
+	if (_engaged) { flags |= pgf_status_s::FLAG_ENGAGED; }
+
 	msg.flags = flags;
 	msg.timestamp = hrt_absolute_time();
 	_pgf_status_pub.publish(msg);
@@ -310,15 +333,17 @@ void MulticopterPgfControl::Run()
 		updateParameters();
 	}
 
-	const bool payload_ok = updatePayload();
+	updatePayload();
 	const hrt_abstime now = hrt_absolute_time();
-	const bool fresh = payload_ok && _payload_arrival > 0
+	const bool fresh = _payload_arrival > 0
 			   && hrt_elapsed_time(&_payload_arrival) < _timeout_s * 1e6f;
 
 	// Engagement gate. This module may only write actuator_motors while the
 	// vehicle is in offboard direct-actuator control, where commander has
 	// disabled rate control and allocation. The moment that stops being true,
-	// stop publishing so nothing fights over the motors.
+	// stop publishing so nothing fights over the motors. Commander's word decides
+	// when to let go, not the heartbeat's: between the heartbeat asking for another
+	// kind of offboard control and commander acting on it, nobody else is flying.
 	vehicle_control_mode_s control_mode{};
 	offboard_control_mode_s offboard_mode{};
 	_control_mode_sub.copy(&control_mode);
@@ -326,13 +351,16 @@ void MulticopterPgfControl::Run()
 
 	const bool mode_ok = control_mode.flag_armed
 			     && control_mode.flag_control_offboard_enabled
-			     && offboard_mode.direct_actuator
+			     && (offboard_mode.direct_actuator || _engaged)
 			     && !control_mode.flag_control_allocation_enabled;
 
 	StateVector x;
 	const bool state_ok = assembleState(x);
 
-	if (!mode_ok || !state_ok || !_flow.model().isValid()) {
+	const bool ready = state_ok && _flow.model().isValid() && _payload_arrival > 0;
+	_engaged = mode_ok && ready;
+
+	if (!_engaged) {
 		// Track u0 while disengaged so engaging is bumpless.
 		if (fresh) {
 			_flow.reset(_payload.u0);
@@ -340,7 +368,7 @@ void MulticopterPgfControl::Run()
 
 		_flow_active = false;
 		FlowDiagnostics diag{};
-		publishStatus(_flow.input(), diag, 0.f);
+		publishStatus(_flow.input(), diag, 0.f, ready);
 		_last_run = now;
 		perf_end(_loop_perf);
 		return;
@@ -353,17 +381,22 @@ void MulticopterPgfControl::Run()
 	FlowDiagnostics diag{};
 	float frac = 0.f;
 
-	if (_flow_enabled == 0) {
+	if (!fresh) {
+		// The companion is gone. Keep the collective thrust but level the rotors:
+		// holding a thrust difference until commander's failsafe takes over would
+		// keep accelerating the rotation.
+		const InputVector &u = _flow.input();
+		InputVector level;
+		level.setAll((u(0) + u(1) + u(2) + u(3)) / NU);
+		_flow.reset(level);
+
+	} else if (_flow_enabled == 0) {
 		// Zero-order hold: replay the MPC's stage-0 input. This is the A/B
 		// reference the flow must reproduce exactly when it is switched off.
-		if (fresh) {
-			_flow.reset(_payload.u0);
-		}
+		_flow.reset(_payload.u0);
 
-	} else if (!fresh || now < _reset_gate_until) {
-		// Hold the last input rather than publishing NaN, which would stop the
-		// motors outright. The companion computer's heartbeat is what turns a
-		// sustained dropout into a failsafe; this only bridges a lost frame.
+	} else if (now < _reset_gate_until) {
+		// Hold the last input until an expansion arrives that saw the reset.
 
 	} else {
 		const float age_s = (now > _sample_timestamp)
@@ -375,7 +408,7 @@ void MulticopterPgfControl::Run()
 	_flow_active = fresh && _flow_enabled != 0 && now >= _reset_gate_until;
 
 	publishActuators(_flow.input());
-	publishStatus(_flow.input(), diag, frac);
+	publishStatus(_flow.input(), diag, frac, ready);
 	perf_end(_loop_perf);
 }
 
@@ -443,8 +476,8 @@ latency from the loop and lets it use the estimator's full-rate output.
 
 The module only drives the motors while the vehicle is in offboard mode with
 OffboardControlMode.direct_actuator set, which is what idles mc_rate_control and
-control_allocator. Set THR_MDL_FAC to 0: this module owns the whole thrust curve
-via PGF_THR_A/B/C.
+control_allocator. THR_MDL_FAC still applies in the output driver, so it must be
+the value it had when PGF_THR_A/B/C were fitted (0 for a bench or model fit).
 )DESCR_STR");
 
 	PRINT_MODULE_USAGE_NAME("mc_pgf_control", "controller");

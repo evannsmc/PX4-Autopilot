@@ -104,8 +104,8 @@ private:
 
 	void updateParameters();
 
-	/** Latch the two halves of the expansion. @return true if one is usable. */
-	bool updatePayload();
+	/** Receive the two halves of the expansion; use them once they match. */
+	void updatePayload();
 
 	/** Assemble the 13-state estimate. @return false if any stream is missing. */
 	bool assembleState(pgf::StateVector &x);
@@ -114,7 +114,8 @@ private:
 	bool estimatorReset(const vehicle_local_position_s &pos, const vehicle_attitude_s &att);
 
 	void publishActuators(const pgf::InputVector &u);
-	void publishStatus(const pgf::InputVector &u, const pgf::FlowDiagnostics &diag, float frac);
+	void publishStatus(const pgf::InputVector &u, const pgf::FlowDiagnostics &diag, float frac,
+			   bool ready);
 
 	// Subscriptions. The angular velocity callback is what clocks this module:
 	// it fires at the gyro rate, which is the whole point of running here.
@@ -136,7 +137,9 @@ private:
 
 	pgf::Flow _flow{};
 
-	pgf::Payload _payload{};
+	pgf::Payload _payload{};           ///< the expansion in use
+	pgf::Payload _pending{};           ///< filled by the two messages, then copied to _payload
+	uint64_t _pending_sample_timestamp{0};
 	bool _have_expansion{false};
 	bool _have_hessian{false};
 	uint32_t _expansion_seq{0};
@@ -147,6 +150,7 @@ private:
 
 	hrt_abstime _last_run{0};
 	hrt_abstime _reset_gate_until{0};
+	bool _engaged{false};              ///< this module is driving the motors
 	bool _flow_active{false};
 
 	uint8_t _xy_reset_counter{0};
@@ -168,6 +172,8 @@ private:
 
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::PGF_FLOW_EN>)  _param_pgf_flow_en,
+		(ParamBool<px4::params::PGF_BIAS_EN>) _param_pgf_bias_en,
+		(ParamFloat<px4::params::PGF_UMIN>)   _param_pgf_umin,
 		(ParamFloat<px4::params::PGF_ALPHA_C>) _param_pgf_alpha_c,
 		(ParamFloat<px4::params::PGF_R>)      _param_pgf_r,
 		(ParamFloat<px4::params::PGF_WPROX>)  _param_pgf_wprox,
