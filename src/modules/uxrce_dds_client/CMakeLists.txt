@@ -62,10 +62,9 @@ else()
 		set(lib_dir "lib")
 	endif()
 
-	# SITL talks to the agent over UDP, so the UDP profile has to be present
-	# there. On NuttX this board only ever uses the serial link, and dropping
-	# UDP saves the flash that the 1MB kakutef7 needed.
-	if(${PX4_PLATFORM} STREQUAL "posix")
+	# UDP is for SITL and for boards with Ethernet. The others can only use the
+	# serial link, and dropping UDP saves flash the 1MB kakutef7 needed.
+	if(${PX4_PLATFORM} STREQUAL "posix" OR CONFIG_BOARD_ETHERNET)
 		set(microxrceddsclient_profile_udp ON)
 	else()
 		set(microxrceddsclient_profile_udp OFF)

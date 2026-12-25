@@ -1,0 +1,72 @@
+#!/bin/sh
+#
+# @name Holybro X500 V2 with the Pontryagin gradient flow controller
+#
+# @type Quadrotor x
+# @class Copter
+#
+# @maintainer Evanns Morales-Cuadrado
+#
+# @board px4_fmu-v2 exclude
+# @board bitcraze_crazyflie exclude
+#
+
+. ${R}etc/init.d/airframes/4019_x500_v2
+
+# 4019_x500_v2 plus the PGF_* vehicle model, a Raspberry Pi companion on
+# Ethernet, and motion-capture state estimation. The PGF_* values must equal
+# quadrotor-flight-stack/ros2_ws/src/quad_bringup/config/x500_v2_hw.yaml;
+# scripts/pgf_params.py checks that and prints the values to use after an edit.
+#
+# THR_MDL_FAC is deliberately not set: the thrust curve was fitted in flight
+# with the value stored on the vehicle, and is only valid with that value.
+
+param set-default PGF_EN 1
+# First flights replay the MPC input; set to 1 to run the flow.
+param set-default PGF_FLOW_EN 0
+
+param set-default PGF_MASS 1.75
+param set-default PGF_IXX 0.0245
+param set-default PGF_IYY 0.0228
+param set-default PGF_IZZ 0.0439
+param set-default PGF_KM 0.016
+
+param set-default PGF_M0_X 0.1768
+param set-default PGF_M0_Y 0.1768
+param set-default PGF_M0_S 1.0
+param set-default PGF_M1_X -0.1768
+param set-default PGF_M1_Y -0.1768
+param set-default PGF_M1_S 1.0
+param set-default PGF_M2_X 0.1768
+param set-default PGF_M2_Y -0.1768
+param set-default PGF_M2_S -1.0
+param set-default PGF_M3_X -0.1768
+param set-default PGF_M3_Y 0.1768
+param set-default PGF_M3_S -1.0
+
+param set-default PGF_THR_A 4.8116
+param set-default PGF_THR_B 10.4617
+param set-default PGF_THR_C -1.7984
+param set-default PGF_UMIN 0.5
+param set-default PGF_UMAX 13.4749
+
+param set-default PGF_R 0.1
+param set-default PGF_ALPHA_C 20.0
+param set-default PGF_WPROX 0.0
+param set-default PGF_TOUT 100.0
+
+# uXRCE-DDS over Ethernet to the companion at 10.41.10.1:8888. Without a DHCP
+# server the flight controller takes 10.41.10.2.
+param set-default UXRCE_DDS_CFG 1000
+param set-default UXRCE_DDS_AG_IP 170461697
+param set-default UXRCE_DDS_PRT 8888
+
+# Motion capture through /fmu/in/vehicle_visual_odometry: position, height, yaw.
+param set-default EKF2_EV_CTRL 11
+param set-default EKF2_HGT_REF 3
+param set-default EKF2_GPS_CTRL 0
+param set-default COM_ARM_WO_GPS 1
+
+# Losing the companion's heartbeat lands the vehicle.
+param set-default COM_OF_LOSS_T 0.2
+param set-default COM_OBL_RC_ACT 4
