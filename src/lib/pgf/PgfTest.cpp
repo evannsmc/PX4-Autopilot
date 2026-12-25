@@ -267,6 +267,24 @@ TEST(PgfFlow, SemiImplicitStepMatchesPython)
 	}
 }
 
+TEST(PgfFlow, BiasCorrectionMatchesPython)
+{
+	Flow flow = makeFlow();
+	FlowConfig cfg = flow.config();
+	cfg.bias_correction = true;
+	flow.setConfig(cfg);
+
+	for (int c = 0; c < kNumCases; c++) {
+		const Case &tc = kCases[c];
+		flow.reset(toInput(tc.u));
+		const InputVector u_next = flow.update(toPayload(tc), toState(tc.x), tc.frac, kDtPhys);
+
+		for (int i = 0; i < NU; i++) {
+			expectClose(u_next(i), tc.u_next_bias[i], 2e-3f, 1e-4f, "u_next_bias", i);
+		}
+	}
+}
+
 TEST(PgfFlow, QuaternionSignAlignmentIsInvariant)
 {
 	// Negating the measured quaternion is the same attitude, so the flow must
@@ -378,6 +396,12 @@ TEST(PgfModel, ThrustMapInvertsTheFittedCurve)
 	EXPECT_NEAR(thrustToNormalized(0.f, 0.f, 5.f, 0.f), 0.f, 1e-6f);
 	EXPECT_NEAR(thrustToNormalized(5.f, 0.f, 5.f, 0.f), 1.f, 1e-6f);
 	EXPECT_FLOAT_EQ(thrustToNormalized(99.f, 0.f, 5.f, 0.f), 1.f);
+
+	// A fit whose constant term is negative, as on the Holybro X500 V2: the
+	// curve crosses zero thrust at a positive command.
+	const float xa = 4.8116f, xb = 10.4617f, xc = -1.7984f;
+	EXPECT_NEAR(thrustToNormalized(1.75f * 9.81f / 4.f, xa, xb, xc), 0.477f, 2e-3f);
+	EXPECT_NEAR(thrustToNormalized(xa * 0.04f + xb * 0.2f + xc, xa, xb, xc), 0.2f, 1e-4f);
 
 	// Monotonic, or the inverse would be ambiguous.
 	float prev = -1.f;

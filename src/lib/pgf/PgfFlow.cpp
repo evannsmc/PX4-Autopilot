@@ -74,6 +74,24 @@ StateVector Flow::alignedState(const StateVector &x, const StateVector &x_hat) c
 	return out;
 }
 
+InputVector Flow::bias(const Payload &p) const
+{
+	InputVector b{};
+
+	if (_cfg.bias_correction) {
+		b = (p.u0 - p.u_nom0) * _l_uu + _model.fu(p.x0).transpose() * p.s0;
+		const float margin = 1e-3f * _cfg.u_max;
+
+		for (int i = 0; i < NU; i++) {
+			if (p.u0(i) <= _cfg.u_min + margin || p.u0(i) >= _cfg.u_max - margin) {
+				b(i) = 0.f;
+			}
+		}
+	}
+
+	return b;
+}
+
 InputVector Flow::optimalityResidual(const Payload &p, const StateVector &x, float frac) const
 {
 	const StateVector x_hat = p.x0 + (p.x1 - p.x0) * frac;
@@ -84,7 +102,7 @@ InputVector Flow::optimalityResidual(const Payload &p, const StateVector &x, flo
 	const StateVector w = s_hat + p.S0 * (xa - x_hat);
 
 	return (_u - u_nom) * _l_uu + _model.fu(xa).transpose() * w
-	       + (_u - p.u0) * (2.f * _cfg.w_prox);
+	       + (_u - p.u0) * (2.f * _cfg.w_prox) - bias(p) * (1.f - frac);
 }
 
 const InputVector &Flow::update(const Payload &p, const StateVector &x, float frac, float dt,
@@ -123,14 +141,16 @@ const InputVector &Flow::update(const Payload &p, const StateVector &x, float fr
 		}
 	}
 
-	const InputVector q_u = (_u - u_nom) * _l_uu + f_u_t * w + (_u - p.u0) * (2.f * _cfg.w_prox);
+	const InputVector b = bias(p);
+	const InputVector q_u = (_u - u_nom) * _l_uu + f_u_t * w + (_u - p.u0) * (2.f * _cfg.w_prox)
+				- b * (1.f - frac);
 
 	// A clamped frac means the expansion is frozen because a payload is late,
 	// so it no longer drifts with tau.
 	InputVector q_utau{};
 
 	if (frac < 1.f) {
-		q_utau = (f_u_t * (ds - p.S0 * dx) - du_nom * _l_uu) / p.dtau;
+		q_utau = (f_u_t * (ds - p.S0 * dx) - du_nom * _l_uu + b) / p.dtau;
 	}
 
 	const float alpha = _cfg.alpha_c / p.dtau;

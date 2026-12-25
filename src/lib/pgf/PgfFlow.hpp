@@ -59,6 +59,10 @@
  *
  *   udot = -Q_uu^-1 (alpha Q_u + Q_ux f(x, u) + Q_utau)
  *
+ * With bias_correction (not in the paper), Q_u becomes Q_u - (1 - frac) b and
+ * Q_utau gains b / dtau, where b = Q_u(x0, u0) at frac = 0 is the O(dtau)
+ * residual the estimates leave at the MPC's own solution.
+ *
  * integrated with semi-implicit Euler. That is mandatory, not a refinement: the
  * u-ODE Jacobian is dominated by -Q_uu^-1 f_u' S0 f_u, whose eigenvalues reach
  * ~1e5 on a quadrotor, and explicit Euler chatters bound to bound.
@@ -94,6 +98,7 @@ struct FlowConfig {
 	float w_prox{0.f};       ///< proximal pull toward u0; raise if tightness > 0.4
 	float u_min{0.f};        ///< [N] armed idle thrust
 	float u_max{0.f};        ///< [N] max thrust per rotor
+	bool bias_correction{false};   ///< fade out the residual at (x0, u0)
 };
 
 /** Diagnostics for one flow tick, logged to pgf_status for tuning. */
@@ -137,6 +142,12 @@ public:
 
 private:
 	InputVector clamp(const InputVector &u) const;
+
+	/**
+	 * Q_u at (x0, u0), or zero when the correction is off. Also zero for a rotor
+	 * whose u0 sits on a thrust bound, where Q_u is the bound's multiplier.
+	 */
+	InputVector bias(const Payload &p) const;
 
 	/**
 	 * Put the measured quaternion in the same hemisphere as the expansion.
