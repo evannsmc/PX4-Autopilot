@@ -36,6 +36,9 @@ px4_add_library(pgf
 	PgfModel.hpp
 	PgfFlow.cpp
 	PgfFlow.hpp
+	Indi.cpp
+	Indi.hpp
 )
 
 px4_add_unit_gtest(SRC PgfTest.cpp LINKLIBS pgf)
+px4_add_unit_gtest(SRC IndiTest.cpp LINKLIBS pgf)

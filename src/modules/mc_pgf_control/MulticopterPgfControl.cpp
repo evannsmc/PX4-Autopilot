@@ -46,6 +46,9 @@ static constexpr float kMaxDt = 1e-2f;
 /// so the expansion in hand describes the same state the estimator now reports.
 static constexpr float kResetGateIntervals = 3.f;
 
+static constexpr int32_t kIndi = 2;     ///< PGF_FLOW_EN
+static constexpr hrt_abstime kEscTimeout = 50_ms;
+
 MulticopterPgfControl::MulticopterPgfControl() :
 	ModuleParams(nullptr),
 	px4::WorkItem(MODULE_NAME, px4::wq_configurations::rate_ctrl),
@@ -107,6 +110,7 @@ void MulticopterPgfControl::updateParameters()
 	cfg.u_max = _param_pgf_umax.get();
 	cfg.bias_correction = _param_pgf_bias_en.get();
 	_flow.setConfig(cfg);
+	_indi_configured = false;
 }
 
 void MulticopterPgfControl::updatePayload()
@@ -160,7 +164,8 @@ void MulticopterPgfControl::updatePayload()
 
 	// The two halves arrive separately. Switch to the new expansion only when
 	// both belong to the same solve, so the flow never mixes two of them.
-	if (_have_expansion && _have_hessian && _expansion_seq == _hessian_seq) {
+	// INDI needs only the first: a sample of the plan, 100 times per second.
+	if (_have_expansion && (_flow_enabled == kIndi || (_have_hessian && _expansion_seq == _hessian_seq))) {
 		_payload = _pending;
 		_sample_timestamp = _pending_sample_timestamp;
 		// Arrival time, not the embedded stamp: the uXRCE client already
@@ -235,6 +240,49 @@ bool MulticopterPgfControl::assembleState(StateVector &x)
 	}
 
 	normalizeQuaternion(x);
+	return true;
+}
+
+bool MulticopterPgfControl::measureIndi(const StateVector &x)
+{
+	const float dt = (_indi_last_sample > 0) ? (_gyro_timestamp_sample - _indi_last_sample) * 1e-6f : 0.f;
+	_indi_last_sample = _gyro_timestamp_sample;
+
+	if (dt < kMinDt || dt > kMaxDt) {
+		return false;
+	}
+
+	_mean_dt += 0.01f * (dt - _mean_dt);
+
+	// The filters need the sample rate: set them again if it is not the assumed one
+	if (!_indi_configured || fabsf(_mean_dt - _indi_dt) > 0.2f * _indi_dt) {
+		IndiConfig cfg;
+		cfg.cutoff_hz = _param_pgf_indi_fc.get();
+		cfg.delay_s = _param_pgf_indi_dly.get() * 1e-3f;
+		cfg.k_xy = _param_pgf_indi_k.get();
+		cfg.k_z = _param_pgf_indi_kz.get();
+		cfg.u_min = _flow.config().u_min;
+		cfg.u_max = _flow.config().u_max;
+		_indi.configure(_flow.model(), cfg, 1.f / _mean_dt);
+		_indi_dt = _mean_dt;
+		_indi_configured = true;
+	}
+
+	esc_status_s esc;
+
+	if (!_esc_status_sub.copy(&esc) || esc.esc_count < NU || hrt_elapsed_time(&esc.timestamp) > kEscTimeout
+	    || _param_pgf_kf.get() <= 0.f) {
+		return false;
+	}
+
+	InputVector u;
+
+	for (int i = 0; i < NU; i++) {
+		const float speed = static_cast<float>(esc.esc[i].esc_rpm);
+		u(i) = _param_pgf_kf.get() * speed * speed;
+	}
+
+	_indi.measure(matrix::Vector3f(x(IDX_W), x(IDX_W + 1), x(IDX_W + 2)), u, dt);
 	return true;
 }
 
@@ -357,7 +405,10 @@ void MulticopterPgfControl::Run()
 	StateVector x;
 	const bool state_ok = assembleState(x);
 
-	const bool ready = state_ok && _flow.model().isValid() && _payload_arrival > 0;
+	// Also while disengaged, so that the filters are settled when INDI takes over
+	const bool indi_ok = _flow_enabled == kIndi && state_ok && _flow.model().isValid() && measureIndi(x);
+	const bool ready = state_ok && _flow.model().isValid() && _payload_arrival > 0
+			   && (_flow_enabled != kIndi || indi_ok || _engaged);
 	_engaged = mode_ok && ready;
 
 	if (!_engaged) {
@@ -394,6 +445,14 @@ void MulticopterPgfControl::Run()
 		// Zero-order hold: replay the MPC's stage-0 input. This is the A/B
 		// reference the flow must reproduce exactly when it is switched off.
 		_flow.reset(_payload.u0);
+
+	} else if (_flow_enabled == kIndi) {
+		// x0 and u0 are the plan at this moment. Without a new measurement, the last input stays.
+		if (indi_ok) {
+			_flow.reset(_indi.update(_payload.u0,
+						 matrix::Vector3f(_payload.x0(IDX_W), _payload.x0(IDX_W + 1), _payload.x0(IDX_W + 2)),
+						 matrix::Vector3f(x(IDX_W), x(IDX_W + 1), x(IDX_W + 2))));
+		}
 
 	} else if (now < _reset_gate_until) {
 		// Hold the last input until an expansion arrives that saw the reset.
@@ -444,7 +503,7 @@ int MulticopterPgfControl::custom_command(int argc, char *argv[])
 int MulticopterPgfControl::print_status()
 {
 	PX4_INFO("model %s, flow %s", _flow.model().isValid() ? "valid" : "INVALID",
-		 _flow_enabled ? "enabled" : "disabled (ZOH)");
+		 _flow_enabled == kIndi ? "replaced by INDI" : _flow_enabled ? "enabled" : "disabled (ZOH)");
 	PX4_INFO("expansion seq %u, hessian seq %u, age %.1f ms, active %s",
 		 (unsigned)_expansion_seq, (unsigned)_hessian_seq,
 		 (double)(_payload_arrival > 0 ? hrt_elapsed_time(&_payload_arrival) * 1e-3f : -1.f),

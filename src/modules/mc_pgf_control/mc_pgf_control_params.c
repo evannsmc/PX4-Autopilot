@@ -44,13 +44,18 @@
 PARAM_DEFINE_INT32(PGF_EN, 0);
 
 /**
- * Run the flow, rather than replaying the MPC input
+ * What runs between two MPC solves
  *
- * Disable to hold the MPC's stage-0 input over each interval (zero order hold).
+ * 0 holds the MPC's stage-0 input over each interval (zero order hold).
  * That is the A/B reference the flow must reproduce exactly when switched off,
- * and the right setting for first flights.
+ * and the right setting for first flights. 2 is a comparison controller, which needs
+ * measured rotor speeds (esc_status) and a companion that plays back its plan.
  *
- * @boolean
+ * @min 0
+ * @max 2
+ * @value 0 Hold the MPC input
+ * @value 1 Pontryagin gradient flow
+ * @value 2 INDI
  * @group PGF
  */
 PARAM_DEFINE_INT32(PGF_FLOW_EN, 1);
@@ -357,3 +362,53 @@ PARAM_DEFINE_FLOAT(PGF_UMAX, 0.0f);
  * @group PGF
  */
 PARAM_DEFINE_FLOAT(PGF_UMIN, 0.0f);
+
+/**
+ * INDI: rotor thrust per squared rotor speed
+ *
+ * T = PGF_KF * w^2 with the speed as esc_status reports it (rad/s in Gazebo).
+ *
+ * @min 0
+ * @decimal 9
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_KF, 0.f);
+
+/**
+ * INDI: feedback on the roll and pitch rate
+ *
+ * @min 0
+ * @unit 1/s
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_INDI_K, 0.f);
+
+/**
+ * INDI: feedback on the yaw rate
+ *
+ * @min 0
+ * @unit 1/s
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_INDI_KZ, 0.f);
+
+/**
+ * INDI: cutoff frequency for the body rates and rotor thrusts
+ *
+ * @min 1
+ * @unit Hz
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_INDI_FC, 12.f);
+
+/**
+ * INDI: delay of the measured angular acceleration behind the reported rotor speeds
+ *
+ * About 24 ms in Gazebo, which reports the commanded speeds.
+ *
+ * @min 0
+ * @max 40
+ * @unit ms
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_INDI_DLY, 0.f);

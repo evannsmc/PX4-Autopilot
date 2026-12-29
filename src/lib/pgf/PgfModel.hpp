@@ -123,6 +123,9 @@ public:
 	/** Body torque produced by a per-rotor thrust vector [N m]. */
 	matrix::Vector3f torque(const InputVector &u) const { return _torque_alloc * u; }
 
+	/** [kg m^2] diagonal of the body inertia. */
+	const matrix::Vector3f &inertia() const { return _inertia; }
+
 private:
 	float _mass{0.f};
 	float _gravity{9.81f};

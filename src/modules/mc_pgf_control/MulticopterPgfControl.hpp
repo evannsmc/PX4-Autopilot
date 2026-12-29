@@ -56,6 +56,7 @@
 
 #pragma once
 
+#include <lib/pgf/Indi.hpp>
 #include <lib/pgf/PgfFlow.hpp>
 #include <lib/perf/perf_counter.h>
 #include <matrix/matrix/math.hpp>
@@ -71,6 +72,7 @@
 #include <uORB/SubscriptionInterval.hpp>
 
 #include <uORB/topics/actuator_motors.h>
+#include <uORB/topics/esc_status.h>
 #include <uORB/topics/offboard_control_mode.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/pgf_status.h>
@@ -113,6 +115,9 @@ private:
 	/** True if an estimator reset means the expansion no longer describes this state. */
 	bool estimatorReset(const vehicle_local_position_s &pos, const vehicle_attitude_s &att);
 
+	/** INDI: filter the newest body rates and rotor thrusts. @return false without fresh rotor speeds. */
+	bool measureIndi(const pgf::StateVector &x);
+
 	void publishActuators(const pgf::InputVector &u);
 	void publishStatus(const pgf::InputVector &u, const pgf::FlowDiagnostics &diag, float frac,
 			   bool ready);
@@ -125,6 +130,7 @@ private:
 	uORB::Subscription _local_position_sub{ORB_ID(vehicle_local_position)};
 	uORB::Subscription _control_mode_sub{ORB_ID(vehicle_control_mode)};
 	uORB::Subscription _offboard_control_mode_sub{ORB_ID(offboard_control_mode)};
+	uORB::Subscription _esc_status_sub{ORB_ID(esc_status)};
 	uORB::Subscription _value_expansion_sub{ORB_ID(pgf_value_expansion)};
 	uORB::Subscription _value_hessian_sub{ORB_ID(pgf_value_hessian)};
 
@@ -136,6 +142,11 @@ private:
 	uORB::Publication<vehicle_thrust_setpoint_s> _vehicle_thrust_setpoint_pub{ORB_ID(vehicle_thrust_setpoint)};
 
 	pgf::Flow _flow{};
+	pgf::Indi _indi{};
+	bool _indi_configured{false};
+	float _indi_dt{0.f};                ///< [s] mean gyro interval the filters are set for
+	float _mean_dt{0.004f};
+	uint64_t _indi_last_sample{0};
 
 	pgf::Payload _payload{};           ///< the expansion in use
 	pgf::Payload _pending{};           ///< filled by the two messages, then copied to _payload
@@ -164,7 +175,7 @@ private:
 	float _thrust_a{0.f};
 	float _thrust_b{0.f};
 	float _thrust_c{0.f};
-	int32_t _flow_enabled{1};
+	int32_t _flow_enabled{1};          ///< PGF_FLOW_EN: 0 hold, 1 flow, 2 INDI
 	float _timeout_s{0.3f};
 
 	perf_counter_t _loop_perf;
@@ -198,6 +209,11 @@ private:
 		(ParamFloat<px4::params::PGF_THR_A>)  _param_pgf_thr_a,
 		(ParamFloat<px4::params::PGF_THR_B>)  _param_pgf_thr_b,
 		(ParamFloat<px4::params::PGF_THR_C>)  _param_pgf_thr_c,
-		(ParamFloat<px4::params::PGF_UMAX>)   _param_pgf_umax
+		(ParamFloat<px4::params::PGF_UMAX>)   _param_pgf_umax,
+		(ParamFloat<px4::params::PGF_KF>)     _param_pgf_kf,
+		(ParamFloat<px4::params::PGF_INDI_K>) _param_pgf_indi_k,
+		(ParamFloat<px4::params::PGF_INDI_KZ>) _param_pgf_indi_kz,
+		(ParamFloat<px4::params::PGF_INDI_FC>) _param_pgf_indi_fc,
+		(ParamFloat<px4::params::PGF_INDI_DLY>) _param_pgf_indi_dly
 	)
 };
