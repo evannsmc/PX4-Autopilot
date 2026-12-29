@@ -96,6 +96,10 @@ publications:
 
   # quad_px4_offboard hands over the motors only while this reports a fresh
   # expansion, and takes them back when it stops.
+  - topic: /fmu/out/actuator_motors
+    type: px4_msgs::msg::ActuatorMotors
+    rate_limit: 100.
+
   - topic: /fmu/out/pgf_status
     type: px4_msgs::msg::PgfStatus
     rate_limit: 50.

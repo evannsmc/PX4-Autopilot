@@ -90,6 +90,8 @@ struct Payload {
 	InputVector u_nom0{};   ///< stage cost input reference at node 0 [N]
 	InputVector u_nom1{};   ///< stage cost input reference at node 1 [N]
 	float dtau{0.f};        ///< MPC solve interval [s]
+	matrix::Vector3f d_v{};  ///< [m/s^2] NED, disturbance in the model of an offset-free MPC
+	matrix::Vector3f d_w{};  ///< [rad/s^2] FRD, likewise
 };
 
 struct FlowConfig {

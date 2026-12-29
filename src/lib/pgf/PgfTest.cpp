@@ -267,6 +267,24 @@ TEST(PgfFlow, SemiImplicitStepMatchesPython)
 	}
 }
 
+TEST(PgfFlow, DisturbanceMatchesPython)
+{
+	Flow flow = makeFlow();
+
+	for (int c = 0; c < kNumCases; c++) {
+		const Case &tc = kCases[c];
+		flow.reset(toInput(tc.u));
+		Payload p = toPayload(tc);
+		p.d_v = matrix::Vector3f(tc.d);
+		p.d_w = matrix::Vector3f(tc.d + 3);
+		const InputVector u_next = flow.update(p, toState(tc.x), tc.frac, kDtPhys);
+
+		for (int i = 0; i < NU; i++) {
+			expectClose(u_next(i), tc.u_next_d[i], 2e-3f, 1e-4f, "u_next_d", i);
+		}
+	}
+}
+
 TEST(PgfFlow, BiasCorrectionMatchesPython)
 {
 	Flow flow = makeFlow();

@@ -22,3 +22,6 @@ float32[4] u_nom0		# [N] stage cost input reference at node 0
 float32[4] u_nom1		# [N] stage cost input reference at node 1
 
 uint8 solver_status		# acados solver status, 0 == success
+
+float32[6] disturbance		# accelerations the MPC's model has added: [m/s^2] NED (3), [rad/s^2] FRD (3)
+				# zero unless the MPC is offset-free

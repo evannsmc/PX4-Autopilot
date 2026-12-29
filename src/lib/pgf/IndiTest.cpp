@@ -131,6 +131,22 @@ TEST(IndiTest, WithoutDisturbanceItReturnsThePlan)
 	EXPECT_LT(difference.abs().max(), 1e-3f);
 }
 
+TEST(IndiTest, AKnownTorqueIsNotCorrectedTwice)
+{
+	// The plan of an offset-free MPC already balances the torque: INDI must leave it alone
+	const Model m = makeModel();
+	Indi indi = makeIndi(m, 10.f);
+	const Vector3f unknown(0.05f, -0.03f, 0.01f);
+	const InputVector u = indi.allocate(4.f * m.hoverThrust(), -unknown);
+
+	for (int i = 0; i < 100; i++) { indi.measure(Vector3f{}, u, 1.f / kFs); }
+
+	const InputVector with = indi.update(u, Vector3f{}, Vector3f{}, unknown.edivide(kJ)) - u;
+	const InputVector without = indi.update(u, Vector3f{}, Vector3f{}) - u;
+	EXPECT_LT(with.abs().max(), 1e-3f);
+	EXPECT_GT(without.abs().max(), 0.05f);
+}
+
 TEST(IndiTest, RejectsAnUnknownTorque)
 {
 	const Model m = makeModel();

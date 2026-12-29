@@ -92,10 +92,11 @@ void Indi::measure(const matrix::Vector3f &w, const InputVector &u_measured, flo
 	}
 }
 
-InputVector Indi::update(const InputVector &u_plan, const matrix::Vector3f &w_plan, const matrix::Vector3f &w) const
+InputVector Indi::update(const InputVector &u_plan, const matrix::Vector3f &w_plan, const matrix::Vector3f &w,
+			 const matrix::Vector3f &d_w) const
 {
 	const matrix::Vector3f J = _model.inertia();
-	const matrix::Vector3f alpha = (_model.torque(u_plan) - w.cross(J.emult(w))).edivide(J);
+	const matrix::Vector3f alpha = (_model.torque(u_plan) - w.cross(J.emult(w))).edivide(J) + d_w;
 	const matrix::Vector3f k(_cfg.k_xy, _cfg.k_xy, _cfg.k_z);
 	const matrix::Vector3f torque = _torque_f + J.emult(alpha + k.emult(w_plan - w) - _wdot_f);
 	return allocate(u_plan(0) + u_plan(1) + u_plan(2) + u_plan(3), torque);

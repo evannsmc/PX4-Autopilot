@@ -137,6 +137,12 @@ void MulticopterPgfControl::updatePayload()
 				 && PX4_ISFINITE(exp.u_nom1[i]);
 		}
 
+		for (int i = 0; i < 3; i++) {
+			_pending.d_v(i) = exp.disturbance[i];
+			_pending.d_w(i) = exp.disturbance[3 + i];
+			finite = finite && PX4_ISFINITE(exp.disturbance[i]) && PX4_ISFINITE(exp.disturbance[3 + i]);
+		}
+
 		_pending.dtau = exp.dtau;
 		_pending_sample_timestamp = exp.timestamp_sample;
 		_expansion_seq = exp.seq;
@@ -451,7 +457,7 @@ void MulticopterPgfControl::Run()
 		if (indi_ok) {
 			_flow.reset(_indi.update(_payload.u0,
 						 matrix::Vector3f(_payload.x0(IDX_W), _payload.x0(IDX_W + 1), _payload.x0(IDX_W + 2)),
-						 matrix::Vector3f(x(IDX_W), x(IDX_W + 1), x(IDX_W + 2))));
+						 matrix::Vector3f(x(IDX_W), x(IDX_W + 1), x(IDX_W + 2)), _payload.d_w));
 		}
 
 	} else if (now < _reset_gate_until) {

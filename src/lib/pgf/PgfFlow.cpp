@@ -156,8 +156,14 @@ const InputVector &Flow::update(const Payload &p, const StateVector &x, float fr
 	const float alpha = _cfg.alpha_c / p.dtau;
 
 	// Q_uu is _q_uu times the identity, so its inverse is a scalar division.
-	const InputVector u_dot =
-		-(q_u * alpha + q_ux * _model.f(xa, _u) + q_utau) / _q_uu;
+	StateVector x_dot = _model.f(xa, _u);
+
+	for (int i = 0; i < 3; i++) {
+		x_dot(IDX_V + i) += p.d_v(i);
+		x_dot(IDX_W + i) += p.d_w(i);
+	}
+
+	const InputVector u_dot = -(q_u * alpha + q_ux * x_dot + q_utau) / _q_uu;
 
 	// Semi-implicit Euler: (I - dt J) du = dt udot, with
 	// J = -Q_uu^-1 (alpha Q_uu + Q_ux f_u) = -(alpha I + Q_ux f_u / _q_uu).

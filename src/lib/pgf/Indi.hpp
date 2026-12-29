@@ -80,8 +80,9 @@ public:
 	/** Every gyro sample, also while another controller flies, so that the filters are settled. */
 	void measure(const matrix::Vector3f &w, const InputVector &u_measured, float dt);
 
-	/** The rotor thrusts, for the newest measurement. */
-	InputVector update(const InputVector &u_plan, const matrix::Vector3f &w_plan, const matrix::Vector3f &w) const;
+	/** The rotor thrusts, for the newest measurement. d_w: disturbance in the model of the MPC. */
+	InputVector update(const InputVector &u_plan, const matrix::Vector3f &w_plan, const matrix::Vector3f &w,
+			   const matrix::Vector3f &d_w = {}) const;
 
 	/** Rotor thrusts for a collective thrust and torque. At the limits, yaw torque is given up
 	 *  first, then the collective thrust, so that roll and pitch keep their torque. */
