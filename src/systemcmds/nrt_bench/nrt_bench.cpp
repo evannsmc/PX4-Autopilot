@@ -40,7 +40,8 @@
  *   refresh       newton() + step(): what NRT+ does between two updates
  *
  * "best" is the time of the computation itself. "mean" and "worst" include whatever interrupted it, and this command
- * runs at the low priority of the shell, so they are pessimistic for a controller.
+ * runs at the low priority of the shell, so they are pessimistic for a controller. In SITL every time is 0, because the
+ * lockstep clock stands still.
  */
 
 #include <drivers/drv_hrt.h>
