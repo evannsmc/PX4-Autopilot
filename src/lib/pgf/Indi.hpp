@@ -65,6 +65,8 @@ namespace pgf
 struct IndiConfig {
 	float cutoff_hz{12.f};     ///< of the filters
 	float delay_s{0.f};        ///< of the angular acceleration behind the reported rotor speeds
+	float tau_up_s{0.f};       ///< lag of the rotors behind the reported speeds, when these are commands
+	float tau_down_s{0.f};     ///< likewise, while slowing down
 	float k_xy{0.f};           ///< [1/s] feedback on the roll and pitch rate
 	float k_z{0.f};            ///< [1/s] feedback on the yaw rate
 	float u_min{0.f};          ///< [N] per rotor
@@ -103,6 +105,7 @@ private:
 	matrix::Vector3f _w_f{};
 	matrix::Vector3f _wdot_f{};
 	matrix::Vector3f _torque_f{};
+	InputVector _speed{};                      ///< [sqrt(N)] rotor speeds with the lag
 	bool _first{true};
 };
 

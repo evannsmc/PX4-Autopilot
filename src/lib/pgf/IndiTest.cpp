@@ -196,6 +196,49 @@ TEST(IndiTest, ADelayMustBeMatched)
 	EXPECT_GT(worst[0], 0.5f);
 }
 
+TEST(IndiTest, TheLagTurnsCommandsIntoRotorSpeeds)
+{
+	// Knowing the lag, the commands must be as good as measured rotor speeds
+	const Model m = makeModel();
+	const float dt = 1.f / kFs, up = 0.0125f, down = 0.025f;
+	IndiConfig cfg;
+	cfg.k_xy = cfg.k_z = 10.f;
+	cfg.u_min = 0.2f;
+	cfg.u_max = 8.5f;
+	Indi measured, commanded, ignorant;
+	measured.configure(m, cfg, kFs);
+	ignorant.configure(m, cfg, kFs);
+	cfg.tau_up_s = up;
+	cfg.tau_down_s = down;
+	commanded.configure(m, cfg, kFs);
+	const InputVector u_plan = hover(m);
+	InputVector speed;
+	float worst = 0.f, worst_ignorant = 0.f;
+
+	for (int i = 0; i < NU; i++) { speed(i) = sqrtf(u_plan(i)); }
+
+	for (int k = 0; k < kFs; k++) {
+		InputVector command = u_plan, acting;
+
+		for (int i = 0; i < NU; i++) {
+			command(i) += (k > 0) ? sinf(0.2f * k + i) : 0.f;
+			const float target = sqrtf(command(i));
+			speed(i) += (target - speed(i)) * (1.f - expf(-dt / (target > speed(i) ? up : down)));
+			acting(i) = speed(i) * speed(i);
+		}
+
+		measured.measure(Vector3f{}, acting, dt);
+		commanded.measure(Vector3f{}, command, dt);
+		ignorant.measure(Vector3f{}, command, dt);
+		const InputVector truth = measured.update(u_plan, Vector3f{}, Vector3f{});
+		worst = fmaxf(worst, (commanded.update(u_plan, Vector3f{}, Vector3f{}) - truth).abs().max());
+		worst_ignorant = fmaxf(worst_ignorant, (ignorant.update(u_plan, Vector3f{}, Vector3f{}) - truth).abs().max());
+	}
+
+	EXPECT_LT(worst, 1e-3f);
+	EXPECT_GT(worst_ignorant, 0.1f);
+}
+
 TEST(IndiTest, TracksThePlannedRates)
 {
 	const Model m = makeModel();

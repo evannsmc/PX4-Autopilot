@@ -214,6 +214,8 @@ private:
 		(ParamFloat<px4::params::PGF_INDI_K>) _param_pgf_indi_k,
 		(ParamFloat<px4::params::PGF_INDI_KZ>) _param_pgf_indi_kz,
 		(ParamFloat<px4::params::PGF_INDI_FC>) _param_pgf_indi_fc,
-		(ParamFloat<px4::params::PGF_INDI_DLY>) _param_pgf_indi_dly
+		(ParamFloat<px4::params::PGF_INDI_DLY>) _param_pgf_indi_dly,
+		(ParamFloat<px4::params::PGF_INDI_TUP>) _param_pgf_indi_tup,
+		(ParamFloat<px4::params::PGF_INDI_TDN>) _param_pgf_indi_tdn
 	)
 };

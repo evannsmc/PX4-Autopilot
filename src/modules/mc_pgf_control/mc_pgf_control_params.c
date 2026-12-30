@@ -412,3 +412,29 @@ PARAM_DEFINE_FLOAT(PGF_INDI_FC, 12.f);
  * @group PGF
  */
 PARAM_DEFINE_FLOAT(PGF_INDI_DLY, 0.f);
+
+/**
+ * INDI: lag of the rotors behind the reported speeds, speeding up
+ *
+ * Only if the ESCs report commanded instead of measured speeds, as Gazebo does. Otherwise 0.
+ *
+ * @unit ms
+ * @min 0
+ * @max 100
+ * @decimal 1
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_INDI_TUP, 0.f);
+
+/**
+ * INDI: lag of the rotors behind the reported speeds, slowing down
+ *
+ * Only if the ESCs report commanded instead of measured speeds, as Gazebo does. Otherwise 0.
+ *
+ * @unit ms
+ * @min 0
+ * @max 100
+ * @decimal 1
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_INDI_TDN, 0.f);

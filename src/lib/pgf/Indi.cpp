@@ -65,7 +65,16 @@ void Indi::configure(const Model &model, const IndiConfig &cfg, float sample_hz)
 
 void Indi::measure(const matrix::Vector3f &w, const InputVector &u_measured, float dt)
 {
-	const matrix::Vector3f newest = _model.torque(u_measured);
+	InputVector acting;
+
+	for (int i = 0; i < NU; i++) {      // the speed lags, and the thrust is its square
+		const float reported = sqrtf(math::max(u_measured(i), 0.f));
+		const float tau = (reported > _speed(i)) ? _cfg.tau_up_s : _cfg.tau_down_s;
+		_speed(i) = (_first || tau < 1e-4f) ? reported : _speed(i) + (reported - _speed(i)) * (1.f - expf(-dt / tau));
+		acting(i) = _speed(i) * _speed(i);
+	}
+
+	const matrix::Vector3f newest = _model.torque(acting);
 
 	if (_first) {
 		for (auto &t : _delayed) { t = newest; }

@@ -265,6 +265,8 @@ bool MulticopterPgfControl::measureIndi(const StateVector &x)
 		IndiConfig cfg;
 		cfg.cutoff_hz = _param_pgf_indi_fc.get();
 		cfg.delay_s = _param_pgf_indi_dly.get() * 1e-3f;
+		cfg.tau_up_s = _param_pgf_indi_tup.get() * 1e-3f;
+		cfg.tau_down_s = _param_pgf_indi_tdn.get() * 1e-3f;
 		cfg.k_xy = _param_pgf_indi_k.get();
 		cfg.k_z = _param_pgf_indi_kz.get();
 		cfg.u_min = _flow.config().u_min;
