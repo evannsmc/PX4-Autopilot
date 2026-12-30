@@ -1,0 +1,5 @@
+menuconfig SYSTEMCMDS_NRT_BENCH
+	bool "nrt_bench"
+	default n
+	---help---
+		Times one update of Newton-Raphson tracking (NRT and NRT+) on this board

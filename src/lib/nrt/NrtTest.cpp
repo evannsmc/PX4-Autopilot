@@ -1,0 +1,182 @@
+/****************************************************************************
+ *
+ *   Copyright (c) 2026 PX4 Development Team. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the
+ *    distribution.
+ * 3. Neither the name PX4 nor the names of its contributors may be
+ *    used to endorse or promote products derived from this software
+ *    without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ * FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+ * BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ * ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ *
+ ****************************************************************************/
+
+/**
+ * @file NrtTest.cpp
+ *
+ * Checks the C++ against the Python simulation, which uses Euler angles and automatic differentiation.
+ */
+
+#include <gtest/gtest.h>
+
+#include "Nrt.hpp"
+#include "NrtTestVectors.hpp"
+
+using namespace nrt;
+using namespace nrt_test_vectors;
+
+namespace
+{
+
+State toState(const float v[13])
+{
+	return {matrix::Vector3f(v), matrix::Vector3f(v + 3), matrix::Quatf(v + 6), matrix::Vector3f(v + 10)};
+}
+
+Params params(bool torques)
+{
+	Params p;
+	p.mass = kMass;
+	p.gravity = kGravity;
+	p.inertia = matrix::Vector3f(kInertia);
+	p.damping = torques ? kDamping : 0.f;
+	return p;
+}
+
+float distance(const Vector4f &a, const Vector4f &b) { return Vector4f(a - b).norm(); }
+
+template<int N>
+float worst(const matrix::Matrix<float, 4, N> &m, const float *expected)
+{
+	float error = 0.f;
+
+	for (int i = 0; i < 4; i++) {
+		for (int j = 0; j < N; j++) {
+			// The columns of G_u differ in size by a factor of 1000: relative to the largest entry of the column
+			float size = 1e-3f;
+
+			for (int k = 0; k < 4; k++) { size = fmaxf(size, fabsf(expected[k * N + j])); }
+
+			error = fmaxf(error, fabsf(m(i, j) - expected[i * N + j]) / size);
+		}
+	}
+
+	return error;
+}
+
+Mixer mixer()
+{
+	Mixer m;
+	EXPECT_TRUE(m.configure(kPosX, kPosY, kYawArm, kMin, kMax));
+	return m;
+}
+
+} // namespace
+
+TEST(NrtTest, MatchesPython)
+{
+	for (const int steps : {8, 10, 16, 32}) {
+		float ey[2] {}, eg[2] {}, ex[2] {}, en[2] {};
+
+		for (const Case &c : kCases) {
+			Linearization lin;
+			ASSERT_TRUE(linearize(c.torques ? Input::Torques : Input::BodyRates, params(c.torques), toState(c.x),
+					      Vector4f(c.u), c.T[0], steps, lin));
+			const int t = c.torques;
+
+			for (int i = 0; i < 3; i++) { ey[t] = fmaxf(ey[t], fabsf(lin.y(i) - c.y[i])); }
+
+			ey[t] = fmaxf(ey[t], fabsf(matrix::wrap_pi(lin.y(3) - c.y[3])));   // Python does not wrap the yaw
+
+			eg[t] = fmaxf(eg[t], worst<4>(lin.gu, c.gu));
+			ex[t] = fmaxf(ex[t], fmaxf(worst<3>(lin.yq, c.yq), worst<3>(lin.yw, c.yw)));
+
+			const Vector4f d = newton(lin, toState(c.x2), Vector4f(c.u2), Vector4f(c.target));
+			en[t] = fmaxf(en[t], distance(d, Vector4f(c.newton)) / Vector4f(c.newton).norm());
+		}
+
+		printf("%2d steps, largest error   body rates: y %.1e G_u %.1e G_x %.1e direction %.1e   torques: %.1e %.1e %.1e %.1e\n",
+		       steps, (double)ey[0], (double)eg[0], (double)ex[0], (double)en[0],
+		       (double)ey[1], (double)eg[1], (double)ex[1], (double)en[1]);
+
+		if (steps == 32) {
+			for (int t = 0; t < 2; t++) {
+				EXPECT_LT(ey[t], 2e-5f);
+				EXPECT_LT(eg[t], 2e-4f);
+				EXPECT_LT(ex[t], 2e-4f);
+				EXPECT_LT(en[t], 2e-3f);
+			}
+		}
+	}
+}
+
+TEST(NrtTest, RefreshWithoutChangeIsTheNewtonStep)
+{
+	const Case &c = kCases[0];
+	Linearization lin;
+	ASSERT_TRUE(linearize(Input::BodyRates, params(false), toState(c.x), Vector4f(c.u), c.T[0], 8, lin));
+	EXPECT_LT(newton(lin, lin.x, lin.u, lin.y).norm(), 1e-4f);
+}
+
+TEST(NrtTest, StepNeverOvershoots)
+{
+	const float d_data[4] = {1.f, -2.f, 3.f, -4.f};
+	const float alpha_data[4] = {50.f, 60.f, 60.f, 60.f};
+	const Vector4f u(kCases[0].u), d(d_data), alpha(alpha_data);
+
+	for (const float dt : {1e-4f, .0025f, .1f, 10.f}) {
+		const Vector4f moved = step(u, d, alpha, dt) - u;
+
+		for (int i = 0; i < 4; i++) {
+			const float share = moved(i) / d(i);
+			EXPECT_GT(share, 0.f);
+			EXPECT_LE(share, 1.0001f);
+		}
+	}
+}
+
+TEST(NrtTest, YawFlipIsRejected)
+{
+	State x{};
+	x.q = matrix::Quatf(matrix::Eulerf(0.f, M_PI_F / 2.f, 0.f));
+	Linearization lin;
+	EXPECT_FALSE(linearize(Input::BodyRates, params(false), x, Vector4f(kCases[0].u) * 0.f, .4f, 8, lin));
+	x.q = matrix::Quatf(NAN, 0.f, 0.f, 0.f);
+	EXPECT_FALSE(linearize(Input::BodyRates, params(false), x, Vector4f(kCases[0].u), .4f, 8, lin));
+}
+
+TEST(NrtTest, LimiterMatchesPython)
+{
+	const Mixer m = mixer();
+
+	for (const auto &pair : kLimit) {
+		const Vector4f out = m.limit(Vector4f(pair[0]));
+		EXPECT_LT(distance(out, Vector4f(pair[1])), 1e-4f);
+		const Vector4f rotors = m.toRotors(out);
+
+		for (int i = 0; i < 4; i++) {
+			EXPECT_GE(rotors(i), kMin - 1e-4f);
+			EXPECT_LE(rotors(i), kMax + 1e-4f);
+		}
+	}
+}
