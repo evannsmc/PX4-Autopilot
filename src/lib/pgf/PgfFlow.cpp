@@ -56,6 +56,22 @@ InputVector Flow::clamp(const InputVector &u) const
 	return out;
 }
 
+InputVector Flow::barrier(const InputVector &du, float dt) const
+{
+	if (!(_cfg.cbf_gamma > 0.f)) {
+		return du;
+	}
+
+	const float part = 1.f - expf(-_cfg.cbf_gamma * dt);
+	InputVector out;
+
+	for (int i = 0; i < NU; i++) {
+		out(i) = math::constrain(du(i), -part * (_u(i) - _cfg.u_min), part * (_cfg.u_max - _u(i)));
+	}
+
+	return out;
+}
+
 StateVector Flow::alignedState(const StateVector &x, const StateVector &x_hat) const
 {
 	StateVector out = x;
@@ -179,7 +195,7 @@ const InputVector &Flow::update(const Payload &p, const StateVector &x, float fr
 	const bool ok = matrix::inv(lhs, lhs_inv);
 
 	if (ok) {
-		_u = clamp(_u + lhs_inv * (u_dot * dt));
+		_u = clamp(_u + barrier(lhs_inv * (u_dot * dt), dt));
 
 	} else {
 		// Singular within one tick is not something to paper over with an

@@ -101,6 +101,7 @@ struct FlowConfig {
 	float u_min{0.f};        ///< [N] armed idle thrust
 	float u_max{0.f};        ///< [N] max thrust per rotor
 	bool bias_correction{false};   ///< fade out the residual at (x0, u0)
+	float cbf_gamma{0.f};    ///< [1/s] barrier gain at the thrust limits; 0 = clip only
 };
 
 /** Diagnostics for one flow tick, logged to pgf_status for tuning. */
@@ -144,6 +145,15 @@ public:
 
 private:
 	InputVector clamp(const InputVector &u) const;
+
+	/**
+	 * The step du of the input, reduced by an integral control barrier function
+	 * (Ames et al., 2021) for each thrust limit: udot <= gamma (u_max - u) and
+	 * udot >= -gamma (u - u_min). Over one tick, u may thus cover at most the part
+	 * 1 - exp(-gamma dt) of the distance to the limit, so it approaches the limit
+	 * smoothly and never crosses it, whatever dt is.
+	 */
+	InputVector barrier(const InputVector &du, float dt) const;
 
 	/**
 	 * Q_u at (x0, u0), or zero when the correction is off. Also zero for a rotor

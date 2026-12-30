@@ -383,6 +383,37 @@ TEST(PgfFlow, InputStaysWithinThrustLimits)
 	}
 }
 
+TEST(PgfFlow, BarrierSlowsTheInputDownBeforeTheLimit)
+{
+	Flow flow = makeFlow();
+	FlowConfig cfg = flow.config();
+	const Case &tc = kCases[0];
+	const Payload p = toPayload(tc);
+
+	// Drive the thrusts towards both limits. Where the barrier is slower than the flow, each tick covers
+	// at most the part 1 - exp(-gamma dt) of the distance to the limit, also for a tick much longer than 1 / gamma.
+	for (float gamma : {20.f, 5000.f}) {
+		cfg.cbf_gamma = gamma;
+		flow.setConfig(cfg);
+		InputVector mid;
+		mid.setAll(0.5f * (kUMin + kUMax));
+		flow.reset(mid);
+		const float part = 1.f - expf(-gamma * kDtPhys);
+
+		for (int k = 0; k < 400; k++) {
+			const InputVector before = flow.input();
+			const InputVector u = flow.update(p, toState(tc.x), 1.f, kDtPhys);
+
+			for (int i = 0; i < NU; i++) {
+				ASSERT_LE(u(i) - before(i), part * (kUMax - before(i)) + 1e-5f);
+				ASSERT_GE(u(i) - before(i), -part * (before(i) - kUMin) - 1e-5f);
+				ASSERT_GE(u(i), kUMin);
+				ASSERT_LE(u(i), kUMax);
+			}
+		}
+	}
+}
+
 TEST(PgfModel, ThrustMapInvertsTheFittedCurve)
 {
 	// Fit for the iFlight Xing 2306 2450kv on 4S with a HQ v1s 5x4.3x3PC, from

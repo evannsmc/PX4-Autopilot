@@ -74,6 +74,22 @@ PARAM_DEFINE_INT32(PGF_FLOW_EN, 1);
 PARAM_DEFINE_INT32(PGF_BIAS_EN, 0);
 
 /**
+ * Barrier gain at the thrust limits
+ *
+ * Integral control barrier function (Ames et al., 2021) on the flow. The thrust
+ * of a rotor approaches PGF_UMIN and PGF_UMAX no faster than this gain times the
+ * distance to the limit. Smaller values start to slow it down earlier.
+ * 0 turns it off, and the thrusts are then only clipped at the limits.
+ *
+ * @unit 1/s
+ * @min 0.0
+ * @max 1000.0
+ * @decimal 1
+ * @group PGF
+ */
+PARAM_DEFINE_FLOAT(PGF_CBF_GAM, 0.0f);
+
+/**
  * Flow gain coefficient
  *
  * The flow drives the optimality residual as Qdot_u = -alpha Q_u, with

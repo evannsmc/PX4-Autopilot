@@ -184,6 +184,7 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::PGF_FLOW_EN>)  _param_pgf_flow_en,
 		(ParamBool<px4::params::PGF_BIAS_EN>) _param_pgf_bias_en,
+		(ParamFloat<px4::params::PGF_CBF_GAM>) _param_pgf_cbf_gam,
 		(ParamFloat<px4::params::PGF_UMIN>)   _param_pgf_umin,
 		(ParamFloat<px4::params::PGF_ALPHA_C>) _param_pgf_alpha_c,
 		(ParamFloat<px4::params::PGF_R>)      _param_pgf_r,

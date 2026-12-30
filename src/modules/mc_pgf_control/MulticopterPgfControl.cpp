@@ -109,6 +109,7 @@ void MulticopterPgfControl::updateParameters()
 	cfg.u_min = math::max(_param_pgf_umin.get(), _thrust_c, 0.f);
 	cfg.u_max = _param_pgf_umax.get();
 	cfg.bias_correction = _param_pgf_bias_en.get();
+	cfg.cbf_gamma = _param_pgf_cbf_gam.get();
 	_flow.setConfig(cfg);
 	_indi_configured = false;
 }
