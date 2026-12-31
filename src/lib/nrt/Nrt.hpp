@@ -83,6 +83,12 @@ struct Linearization {
 	matrix::SquareMatrix<float, 4> gu;      ///< dy / du
 	matrix::SquareMatrix<float, 4> gu_inv;
 	float cond{0.f};                 ///< condition number of gu in the infinity norm
+
+	// The same prediction seen from the body at the start. It depends on the body rates and torques only, see newtonInBodyFrame().
+	matrix::Vector3f lift;           ///< double integral of the thrust axis over T [s^2]
+	matrix::Matrix<float, 3, 6> lift_in;    ///< its derivative by the input (columns 0 to 2) and by the body rates (3 to 5, Torques only)
+	matrix::Quatf turn;              ///< rotation over T
+	matrix::Matrix<float, 3, 6> turn_in;    ///< derivative of that rotation, in the body frame at T
 };
 
 /** Predicts over T with RK4. Returns false, and leaves out unusable, if G_u cannot be inverted. */
@@ -100,6 +106,17 @@ Vector4f newton(const Linearization &lin, const State &x, const Vector4f &u, con
  * heading, so the turn is exact. With the hover at zero yaw this is a constant gain in the frame of the current heading.
  */
 Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target);
+
+/**
+ * NRT direction that uses the present attitude, thrust, position and velocity exactly, and the linearization only for the body rates and
+ * torques. The displacement over T is T v + g T^2/2 - F/m R lift, and lift does not depend on R or F. An old update can therefore be
+ * wrong only through the rates. Leaves out the yaw, and brings the third rate (or torque) to zero, while the thrust axis at T is more
+ * than 78 deg from the vertical, where the yaw does not react to it.
+ */
+bool newtonInBodyFrame(const Params &params, const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target, Vector4f &out);
+
+/** linearize() for newtonInBodyFrame(), which does not need an invertible G_u. */
+bool linearizeInBodyFrame(Input input, const Params &params, const State &x, const Vector4f &u, float T, int rk4_steps, Linearization &out);
 
 /**
  * How far the vehicle is from the point of a linearization, squared: the angle between the thrust axes [rad], the difference of the

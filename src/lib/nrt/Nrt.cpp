@@ -269,6 +269,20 @@ bool linearize(Input input, const Params &par, const State &x, const Vector4f &u
 	}
 
 	const matrix::Dcmf R0(x.q);
+	out.x = x;
+	out.u = u;
+	out.T = T;
+	out.lift = R0.transpose() * Vector3f(s);
+	out.turn = x.q.inversed() * matrix::Quatf(end.q[0], end.q[1], end.q[2], end.q[3]);
+	out.lift_in.setZero();
+	out.turn_in.setZero();
+
+	for (int j = 0; j < columns; j++) {
+		const Vector3f column = R0.transpose() * Vector3f(ds[j]);
+
+		for (int i = 0; i < 3; i++) { out.lift_in(i, j) = column(i); out.turn_in(i, j) = end.dq[j][i]; }
+	}
+
 	const matrix::Dcmf RT(matrix::Quatf(end.q[0], end.q[1], end.q[2], end.q[3]));
 	const float cos2_pitch = RT(0, 0) * RT(0, 0) + RT(1, 0) * RT(1, 0);
 
@@ -279,9 +293,6 @@ bool linearize(Input input, const Params &par, const State &x, const Vector4f &u
 	const float acc = -u(0) / par.mass;
 	const Vector3f path = Vector3f(s) * acc;
 
-	out.x = x;
-	out.u = u;
-	out.T = T;
 	out.yw.setZero();
 
 	for (int i = 0; i < 3; i++) {
@@ -349,6 +360,64 @@ Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Ve
 
 	turned_target(3) = target(3) - yaw;      // newton() wraps the difference
 	return newton(lin, turned, u, turned_target);
+}
+
+bool linearizeInBodyFrame(Input input, const Params &par, const State &x, const Vector4f &u, float T, int rk4_steps, Linearization &out)
+{
+	linearize(input, par, x, u, T, rk4_steps, out);      // false only says that G_u cannot be inverted
+	return out.lift.isAllFinite() && out.turn.isAllFinite() && out.lift_in.isAllFinite() && out.turn_in.isAllFinite();
+}
+
+bool newtonInBodyFrame(const Params &par, const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target, Vector4f &out)
+{
+	static constexpr float MIN_VERTICAL = .2f;
+	Vector3f lift = lin.lift;
+	Vector3f rotation;
+
+	for (int i = 0; i < 3; i++) {
+		for (int j = 0; j < 3; j++) {
+			const float d_input = u(1 + j) - lin.u(1 + j);
+			const float d_rate = x.w(j) - lin.x.w(j);
+			lift(i) += lin.lift_in(i, j) * d_input + lin.lift_in(i, 3 + j) * d_rate;
+			rotation(i) += lin.turn_in(i, j) * d_input + lin.turn_in(i, 3 + j) * d_rate;
+		}
+	}
+
+	const float acc = u(0) / par.mass;
+	const matrix::Dcmf R(x.q);
+	const Vector3f path = R * lift * -acc;
+	const matrix::Quatf end = x.q * lin.turn * matrix::Quatf(matrix::AxisAnglef(rotation));
+	const matrix::Dcmf RT(end);
+	Vector4f e;
+	matrix::SquareMatrix<float, 4> gu;
+
+	for (int i = 0; i < 3; i++) {
+		e(i) = target(i) - x.p(i) - lin.T * x.v(i) - path(i) - (i == 2 ? .5f * lin.T * lin.T * par.gravity : 0.f);
+		gu(i, 0) = path(i) / u(0);
+
+		for (int j = 0; j < 3; j++) {
+			for (int k = 0; k < 3; k++) { gu(i, 1 + j) -= acc * R(i, k) * lin.lift_in(k, j); }
+		}
+	}
+
+	const float cos2_pitch = RT(0, 0) * RT(0, 0) + RT(1, 0) * RT(1, 0);
+
+	if (RT(2, 2) > MIN_VERTICAL) {     // implies cos2_pitch > 0.04
+		e(3) = matrix::wrap_pi(target(3) - atan2f(RT(1, 0), RT(0, 0)));
+
+		for (int j = 0; j < 3; j++) { gu(3, 1 + j) = (RT(2, 1) * lin.turn_in(1, j) + RT(2, 2) * lin.turn_in(2, j)) / cos2_pitch; }
+
+	} else {
+		e(3) = -u(3);
+		gu(3, 3) = 1.f;
+	}
+
+	matrix::SquareMatrix<float, 4> inverse;
+
+	if (!(u(0) > 0.f) || !invert(gu, inverse)) { return false; }
+
+	out = inverse * e;
+	return PX4_ISFINITE(out.norm_squared());
 }
 
 // Rotation over T in the body frame, with the rates (BodyRates) or with the torques against the damping (Torques)

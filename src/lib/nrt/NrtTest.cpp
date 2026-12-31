@@ -199,6 +199,59 @@ TEST(NrtTest, OldLinearizationTurnsWithTheHeading)
 	}
 }
 
+// Attitude, thrust, position and velocity enter exactly: an old linearization gives what a new one gives, if only the rates are the same
+TEST(NrtTest, OldUpdateIsExactInTheBodyFrame)
+{
+	for (const Input input : {Input::BodyRates, Input::Torques}) {
+		const Params par = params(input == Input::Torques);
+		const float in_old[4] = {15.f, .4f, -.3f, .2f};
+		const float in_now[4] = {30.f, .4f, -.3f, .2f};
+		State old{};
+		old.w = matrix::Vector3f(.6f, -.8f, .4f);
+		State now{};
+		now.p = matrix::Vector3f(1.f, 2.f, -3.f);
+		now.v = matrix::Vector3f(-2.f, 1.f, .5f);
+		now.q = matrix::Quatf(matrix::Eulerf(.8f, -.6f, 2.f));
+		now.w = old.w;
+		Linearization a, b;
+		ASSERT_TRUE(linearizeInBodyFrame(input, par, old, Vector4f(in_old), .3f, 16, a));
+		ASSERT_TRUE(linearize(input, par, now, Vector4f(in_now), .3f, 16, b));
+		const float r[4] = {1.2f, 1.7f, -2.8f, 2.2f};
+		const Vector4f want = newton(b, now, Vector4f(in_now), Vector4f(r));
+		Vector4f got;
+		ASSERT_TRUE(newtonInBodyFrame(par, a, now, Vector4f(in_now), Vector4f(r), got));
+		EXPECT_LT(distance(got, want), 3e-3f * want.norm());
+	}
+}
+
+// Its derivative by the rates agrees with a new prediction for a small change, and it stays finite at any attitude
+TEST(NrtTest, BodyFrameWithOtherRatesAndUpsideDown)
+{
+	for (const Input input : {Input::BodyRates, Input::Torques}) {
+		const Params par = params(input == Input::Torques);
+		const float du[4] = {0.f, .02f, -.03f, .02f};
+		Vector4f u;
+		u(0) = 25.f;
+		State old{}, now{};
+		now.q = matrix::Quatf(matrix::Eulerf(.4f, .3f, -1.f));
+		now.w = matrix::Vector3f(.05f, -.04f, .03f);
+		Linearization a, b;
+		ASSERT_TRUE(linearizeInBodyFrame(input, par, old, u, .3f, 16, a));
+		u += Vector4f(du);
+		ASSERT_TRUE(linearize(input, par, now, u, .3f, 16, b));
+		const float r[4] = {.3f, .2f, -.2f, -.8f};
+		const Vector4f want = newton(b, now, u, Vector4f(r));
+		Vector4f got;
+		ASSERT_TRUE(newtonInBodyFrame(par, a, now, u, Vector4f(r), got));
+		EXPECT_LT(distance(got, want), 3e-2f * want.norm());
+
+		for (float roll = 0.f; roll < 6.3f; roll += .1f) {
+			now.q = matrix::Quatf(matrix::Eulerf(roll, 0.f, 0.f));
+			ASSERT_TRUE(newtonInBodyFrame(par, a, now, u, Vector4f(r), got)) << roll;
+		}
+	}
+}
+
 TEST(NrtTest, DistanceToALinearization)
 {
 	for (const Input input : {Input::BodyRates, Input::Torques}) {

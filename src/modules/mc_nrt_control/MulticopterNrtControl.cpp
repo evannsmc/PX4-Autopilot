@@ -144,7 +144,7 @@ void MulticopterNrtControl::engage(const nrt::State &x, hrt_abstime now)
 		// The hover, whose prediction is exact for ever, with the yaw of the start or, for a gain that turns with the vehicle, at zero yaw
 		nrt::State hover{};
 		hover.q = matrix::Quatf(matrix::Eulerf(0.f, 0.f, _param_nrt_mode.get() == TurningGain ? 0.f : _origin(3)));
-		_have_update = nrt::linearize(_input, _model, hover, _u, _param_nrt_t.get(), _param_nrt_steps.get(),
+		_have_update = (bodyFrame() ? nrt::linearizeInBodyFrame : nrt::linearize)(_input, _model, hover, _u, _param_nrt_t.get(), _param_nrt_steps.get(),
 					      _update.lin);
 		_update.sampled = now;
 	}
@@ -186,7 +186,7 @@ void MulticopterNrtControl::sample(const nrt::State &x, hrt_abstime now)
 	if (_next_sample <= now) { _next_sample = now + 1; }     // a rate above that of the gyro, or a pause
 
 	perf_begin(_update_perf);
-	const bool ok = nrt::linearize(_input, _model, x, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _new.lin);
+	const bool ok = (bodyFrame() ? nrt::linearizeInBodyFrame : nrt::linearize)(_input, _model, x, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _new.lin);
 	perf_end(_update_perf);
 
 	if (!ok) {
@@ -194,7 +194,14 @@ void MulticopterNrtControl::sample(const nrt::State &x, hrt_abstime now)
 		return;
 	}
 
-	_new.direction = nrt::newton(_new.lin, x, _u, target(now));
+	if (!bodyFrame()) {
+		_new.direction = nrt::newton(_new.lin, x, _u, target(now));
+
+	} else if (!nrt::newtonInBodyFrame(_model, _new.lin, x, _u, target(now), _new.direction)) {
+		_flags |= nrt_status_s::FLAG_SINGULAR;
+		return;
+	}
+
 	_new.sampled = now;
 
 	// Always draw both numbers, so that the losses do not depend on the other settings
@@ -442,6 +449,12 @@ void MulticopterNrtControl::Run()
 			_direction = hover ? nrt::newtonInHeadingFrame(_hover, x, _u, target(now))
 				     : _param_nrt_mode.get() == TurningGain || _param_nrt_turn.get() == 1 ? nrt::newtonInHeadingFrame(_update.lin, x, _u, target(now))
 				     : nrt::newton(_update.lin, x, _u, target(now));
+
+			if (bodyFrame() && !nrt::newtonInBodyFrame(_model, _update.lin, x, _u, target(now), _direction)) {
+				_flags |= nrt_status_s::FLAG_SINGULAR;
+				_direction.setZero();
+			}
+
 			_u = limit(nrt::step(_u, _direction, _alpha, dt), x.w);
 			perf_end(_refresh_perf);
 		}

@@ -123,9 +123,11 @@ PARAM_DEFINE_INT32(NRT_STEPS, 8);
 PARAM_DEFINE_FLOAT(NRT_EST, 0.0f);
 
 /**
- * NRT+ turns the last linearization with the heading
+ * How NRT+ and the constant gain carry a linearization to the present attitude
  *
- * @boolean
+ * @value 0 First order
+ * @value 1 Turned with the heading, then first order
+ * @value 2 Exact in attitude and thrust, first order in the body rates
  * @group NRT Control
  */
 PARAM_DEFINE_INT32(NRT_TURN, 0);

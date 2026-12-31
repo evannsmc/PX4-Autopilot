@@ -92,6 +92,7 @@ private:
 	enum Mode : int32_t { Hold = 0, Plus = 1, ConstantGain = 2, TurningGain = 3 };
 	/** NRT+ goes back to the hover linearization while the vehicle is closer to the hover than to the last update */
 	bool nearest() const { return _param_nrt_mode.get() == Plus && _param_nrt_near.get() == 1; }
+	bool bodyFrame() const { return _param_nrt_turn.get() == 2; }
 	bool constantGain() const { return _param_nrt_mode.get() == ConstantGain || _param_nrt_mode.get() == TurningGain; }
 
 	struct Update {
