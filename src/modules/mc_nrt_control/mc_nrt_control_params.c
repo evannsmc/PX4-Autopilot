@@ -34,7 +34,7 @@
 /**
  * Newton-Raphson tracking
  *
- * Starts mc_nrt_control. It commands the vehicle only in offboard mode with body rate control.
+ * Starts mc_nrt_control. It commands the vehicle only in offboard mode, with body rate control or, for NRT_INPUT 1, direct actuator control.
  *
  * @boolean
  * @reboot_required true
@@ -259,3 +259,87 @@ PARAM_DEFINE_FLOAT(NRT_SPEED, 1.0f);
  * @group NRT Control
  */
 PARAM_DEFINE_INT32(NRT_SIM_HB, 0);
+
+/**
+ * Input
+ *
+ * @value 0 Total thrust and body rates, tracked by mc_rate_control
+ * @value 1 Rotor thrusts with body rate damping, straight to the motors
+ *
+ * @group NRT Control
+ */
+PARAM_DEFINE_INT32(NRT_INPUT, 0);
+
+/**
+ * Rotor thrusts: body rate damping in 1/s
+ *
+ * Subtracts the torque NRT_DAMP * inertia * body rates. The prediction includes it.
+ *
+ * @min 0
+ * @max 200
+ * @decimal 4
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_DAMP, 20.0f);
+
+/**
+ * Rotor thrusts: roll inertia in kg m^2
+ *
+ * @min 0.0001
+ * @max 10
+ * @decimal 4
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_IXX, 0.0245f);
+
+/**
+ * Rotor thrusts: pitch inertia in kg m^2
+ *
+ * @min 0.0001
+ * @max 10
+ * @decimal 4
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_IYY, 0.0228f);
+
+/**
+ * Rotor thrusts: yaw inertia in kg m^2
+ *
+ * @min 0.0001
+ * @max 10
+ * @decimal 4
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_IZZ, 0.0439f);
+
+/**
+ * Rotor thrusts: yaw torque per Newton of a rotor in m
+ *
+ * The positions and the turning directions of the rotors are those of CA_ROTORn_PX, _PY and _KM.
+ *
+ * @min 0.0001
+ * @max 1
+ * @decimal 4
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_KM, 0.016f);
+
+/**
+ * Rotor thrusts: smallest thrust of a rotor in N
+ *
+ * @min 0
+ * @max 20
+ * @decimal 4
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_UMIN, 0.3f);
+
+/**
+ * Rotor thrusts: largest thrust of a rotor in N
+ *
+ * @min 0.1
+ * @max 200
+ * @decimal 4
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_UMAX, 8.5f);

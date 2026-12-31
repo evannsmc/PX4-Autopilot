@@ -11,7 +11,7 @@ float32[4] reference	# r(t): position NED [m] and yaw [rad]
 float32[4] position	# estimated position NED [m] and yaw [rad]
 float32[4] target	# r(t+T)
 float32[4] direction	# G_u^-1 e, units of the input
-float32[4] u		# input: total thrust [N], body rates [rad/s]
+float32[4] u		# input: total thrust [N], then body rates [rad/s] or torques [N m]
 float32[3] disturbance	# [m/s^2] estimated acceleration disturbance, NED
 
 uint8 flags		# see FLAG_* below

@@ -77,8 +77,28 @@ void MulticopterNrtControl::updateParameters()
 {
 	updateParams();
 	_model.mass = _param_nrt_mass.get();
-	_alpha(0) = _param_nrt_alpha_f.get();
+	_model.inertia = Vector3f(_param_nrt_ixx.get(), _param_nrt_iyy.get(), _param_nrt_izz.get());
+	_model.damping = _param_nrt_damp.get();
+
+	if (!_engaged) { _input = _param_nrt_input.get() == 1 ? nrt::Input::Torques : nrt::Input::BodyRates; }
+
+	_alpha(0) = rotors() ? _param_nrt_alpha.get() : _param_nrt_alpha_f.get();
 	_alpha(1) = _alpha(2) = _alpha(3) = _param_nrt_alpha.get();
+
+	const float x[4] = {_param_ca_rotor0_px.get(), _param_ca_rotor1_px.get(), _param_ca_rotor2_px.get(), _param_ca_rotor3_px.get()};
+	const float y[4] = {_param_ca_rotor0_py.get(), _param_ca_rotor1_py.get(), _param_ca_rotor2_py.get(), _param_ca_rotor3_py.get()};
+	const float spin[4] = {_param_ca_rotor0_km.get(), _param_ca_rotor1_km.get(), _param_ca_rotor2_km.get(), _param_ca_rotor3_km.get()};
+	float yaw_arm[4];
+
+	bool metres = true;     // many airframes of PX4 give only the directions, as +-1
+
+	for (int i = 0; i < 4; i++) {
+		yaw_arm[i] = spin[i] > 0.f ? _param_nrt_km.get() : -_param_nrt_km.get();
+		metres = metres && fabsf(x[i]) < .95f && fabsf(y[i]) < .95f;
+	}
+
+	_mixer_ok = metres && _mixer.configure(x, y, yaw_arm, _param_nrt_umin.get(), _param_nrt_umax.get())
+		    && _model.inertia.min() > 0.f;
 }
 
 bool MulticopterNrtControl::assembleState(nrt::State &x)
@@ -114,6 +134,7 @@ void MulticopterNrtControl::engage(const nrt::State &x, hrt_abstime now)
 	_direction.setZero();
 	_u.setZero();
 	_u(0) = _model.mass * _model.gravity;
+	_command = _u;
 	_observer.reset(x.v);
 
 	for (Update &update : _link) { update.arrives = 0; }
@@ -122,7 +143,7 @@ void MulticopterNrtControl::engage(const nrt::State &x, hrt_abstime now)
 		// The hover with the yaw of the start, whose prediction is exact for ever
 		nrt::State hover;
 		hover.q = matrix::Quatf(matrix::Eulerf(0.f, 0.f, _origin(3)));
-		_have_update = nrt::linearize(nrt::Input::BodyRates, _model, hover, _u, _param_nrt_t.get(), _param_nrt_steps.get(),
+		_have_update = nrt::linearize(_input, _model, hover, _u, _param_nrt_t.get(), _param_nrt_steps.get(),
 					      _update.lin);
 		_update.sampled = now;
 	}
@@ -162,7 +183,7 @@ void MulticopterNrtControl::sample(const nrt::State &x, hrt_abstime now)
 	if (_next_sample <= now) { _next_sample = now + 1; }     // a rate above that of the gyro, or a pause
 
 	perf_begin(_update_perf);
-	const bool ok = nrt::linearize(nrt::Input::BodyRates, _model, x, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _new.lin);
+	const bool ok = nrt::linearize(_input, _model, x, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _new.lin);
 	perf_end(_update_perf);
 
 	if (!ok) {
@@ -214,6 +235,14 @@ bool MulticopterNrtControl::receive(hrt_abstime now)
 
 Vector4f MulticopterNrtControl::limit(const Vector4f &u)
 {
+	if (rotors()) {
+		const Vector4f feasible = _mixer.limit(u);
+
+		if (Vector4f(feasible - u).norm() > 1e-4f) { _flags |= nrt_status_s::FLAG_LIMITED; }
+
+		return feasible;
+	}
+
 	Vector4f out;
 	out(0) = math::constrain(u(0), _param_nrt_fmin.get(), _param_nrt_fmax.get());
 
@@ -226,14 +255,53 @@ Vector4f MulticopterNrtControl::limit(const Vector4f &u)
 	return out;
 }
 
-void MulticopterNrtControl::publish(const Vector4f &u)
+Vector4f MulticopterNrtControl::command(const Vector4f &u, const Vector3f &w)
+{
+	if (!rotors()) { return u; }
+
+	Vector4f out = u;
+
+	for (int i = 0; i < 3; i++) { out(1 + i) -= _model.damping * _model.inertia(i) * w(i); }
+
+	return limit(out);
+}
+
+float MulticopterNrtControl::motorCommand(float thrust) const
+{
+	return pgf::thrustToNormalized(thrust, _param_nrt_thr_a.get(), _param_nrt_thr_b.get(), _param_nrt_thr_c.get());
+}
+
+void MulticopterNrtControl::publishRotors(const Vector4f &wrench)
+{
+	const Vector4f thrusts = _mixer.toRotors(wrench);
+	actuator_motors_s motors{};
+	motors.timestamp_sample = _timestamp_sample;
+	float collective = 0.f;
+
+	for (int i = 0; i < actuator_motors_s::NUM_CONTROLS; i++) {
+		motors.control[i] = i < 4 ? motorCommand(thrusts(i)) : NAN;
+
+		if (i < 4) { collective += motors.control[i] / 4.f; }
+	}
+
+	motors.timestamp = hrt_absolute_time();
+	_actuator_motors_pub.publish(motors);
+
+	// The mixer is off, and without this the land detector sees no thrust and declares a landing in the air
+	vehicle_thrust_setpoint_s thrust{};
+	thrust.timestamp_sample = _timestamp_sample;
+	thrust.xyz[2] = -collective;
+	thrust.timestamp = motors.timestamp;
+	_thrust_setpoint_pub.publish(thrust);
+}
+
+void MulticopterNrtControl::publishRates(const Vector4f &u)
 {
 	vehicle_rates_setpoint_s setpoint{};
 	setpoint.roll = u(1);
 	setpoint.pitch = u(2);
 	setpoint.yaw = u(3);
-	setpoint.thrust_body[2] = -pgf::thrustToNormalized(u(0) / 4.f, _param_nrt_thr_a.get(), _param_nrt_thr_b.get(),
-				  _param_nrt_thr_c.get());
+	setpoint.thrust_body[2] = -motorCommand(u(0) / 4.f);
 	setpoint.timestamp = hrt_absolute_time();
 	_rates_setpoint_pub.publish(setpoint);
 }
@@ -285,7 +353,8 @@ void MulticopterNrtControl::Run()
 
 	if (_param_nrt_sim_hb.get() && now - _last_heartbeat > 50_ms) {
 		offboard_control_mode_s heartbeat{};
-		heartbeat.body_rate = true;
+		heartbeat.body_rate = !rotors();
+		heartbeat.direct_actuator = rotors();
 		heartbeat.timestamp = now;
 		_heartbeat_pub.publish(heartbeat);
 		_last_heartbeat = now;
@@ -300,8 +369,10 @@ void MulticopterNrtControl::Run()
 	offboard_control_mode_s offboard{};
 	_control_mode_sub.copy(&mode);
 	_offboard_control_mode_sub.copy(&offboard);
-	const bool allowed = mode.flag_armed && mode.flag_control_offboard_enabled && offboard.body_rate
-			     && mode.flag_control_rates_enabled && !mode.flag_control_attitude_enabled
+	// Commander decides when to let go of the motors, not the heartbeat: in between, nobody else is flying
+	const bool kind_ok = rotors() ? _mixer_ok && (offboard.direct_actuator || _engaged) && !mode.flag_control_allocation_enabled
+			     : offboard.body_rate && mode.flag_control_rates_enabled && !mode.flag_control_attitude_enabled;
+	const bool allowed = mode.flag_armed && mode.flag_control_offboard_enabled && kind_ok
 			     && _param_nrt_thr_b.get() > 0.f;
 
 	const float dt = math::constrain((_timestamp_sample - _last_sample) * 1e-6f, MIN_DT, MAX_DT);
@@ -329,10 +400,15 @@ void MulticopterNrtControl::Run()
 		_u(1) = LEVEL_GAIN * -up(1);
 		_u(2) = LEVEL_GAIN * up(0);
 		_u(3) = 0.f;
+
+		if (rotors()) {     // torques that lead to these rates against the damping
+			for (int i = 0; i < 3; i++) { _u(1 + i) *= _model.damping * _model.inertia(i); }
+		}
+
 		_u = limit(_u);
 
 	} else {
-		if (_param_nrt_est.get() > 0.f) { _observer.update(_model, x, _u(0), _param_nrt_est.get(), dt); }
+		if (_param_nrt_est.get() > 0.f) { _observer.update(_model, x, _command(0), _param_nrt_est.get(), dt); }
 
 		sample(x, now);
 		const bool received = receive(now);
@@ -356,7 +432,10 @@ void MulticopterNrtControl::Run()
 		}
 	}
 
-	publish(_u);
+	_command = command(_u, x.w);
+
+	if (rotors()) { publishRotors(_command); } else { publishRates(_command); }
+
 	publishStatus(x, now);
 	perf_end(_loop_perf);
 }
@@ -390,7 +469,10 @@ int MulticopterNrtControl::print_status()
 {
 	PX4_INFO("%s, %s, %u updates", _engaged ? "engaged" : "not engaged", _param_nrt_mode.get() == Hold ? "NRT" :
 		 _param_nrt_mode.get() == Plus ? "NRT+" : "constant gain", (unsigned)_updates);
-	PX4_INFO("u: %.2f N, %.3f %.3f %.3f rad/s", (double)_u(0), (double)_u(1), (double)_u(2), (double)_u(3));
+	PX4_INFO("u: %.2f N, %.3f %.3f %.3f %s", (double)_u(0), (double)_u(1), (double)_u(2), (double)_u(3), rotors() ? "N m" : "rad/s");
+
+	if (_param_nrt_input.get() == 1 && !_mixer_ok) { PX4_WARN("rotor thrusts need CA_ROTORn_PX and _PY in metres, and the inertia"); }
+
 	perf_print_counter(_loop_perf);
 	perf_print_counter(_update_perf);
 	perf_print_counter(_refresh_perf);

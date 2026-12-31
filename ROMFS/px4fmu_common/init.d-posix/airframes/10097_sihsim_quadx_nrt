@@ -16,3 +16,19 @@ param set-default NRT_THR_B 5.0
 param set-default NRT_FMIN 4
 param set-default NRT_FMAX 17
 param set-default NAV_DLL_ACT 0
+
+# For NRT_INPUT 1: the real positions of the rotors instead of +-1
+param set-default CA_ROTOR0_PX 0.2
+param set-default CA_ROTOR0_PY 0.2
+param set-default CA_ROTOR1_PX -0.2
+param set-default CA_ROTOR1_PY -0.2
+param set-default CA_ROTOR2_PX 0.2
+param set-default CA_ROTOR2_PY -0.2
+param set-default CA_ROTOR3_PX -0.2
+param set-default CA_ROTOR3_PY 0.2
+param set-default NRT_IXX 0.025
+param set-default NRT_IYY 0.025
+param set-default NRT_IZZ 0.030
+param set-default NRT_KM 0.02
+param set-default NRT_UMIN 0.1
+param set-default NRT_UMAX 5

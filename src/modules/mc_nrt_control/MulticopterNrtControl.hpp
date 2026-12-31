@@ -40,7 +40,10 @@
  * input. NRT+ refreshes the Newton direction with the newest state at every gyro sample until the next one arrives.
  * NRT_DLY, NRT_JIT and NRT_LOSS treat the updates as if they came from a companion computer over a bad link.
  *
- * Output: vehicle_rates_setpoint for mc_rate_control, only while armed in offboard mode with body rate control.
+ * Output, only while armed in offboard mode:
+ *   NRT_INPUT 0   vehicle_rates_setpoint for mc_rate_control, under body rate control
+ *   NRT_INPUT 1   actuator_motors, under direct actuator control, where the controllers and the mixer of PX4 are off.
+ *                 The law works with total thrust and torques and maps them to the rotors, with one gain NRT_ALPHA.
  */
 
 #pragma once
@@ -56,6 +59,7 @@
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionCallback.hpp>
 #include <uORB/SubscriptionInterval.hpp>
+#include <uORB/topics/actuator_motors.h>
 #include <uORB/topics/nrt_status.h>
 #include <uORB/topics/offboard_control_mode.h>
 #include <uORB/topics/parameter_update.h>
@@ -64,6 +68,7 @@
 #include <uORB/topics/vehicle_control_mode.h>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_rates_setpoint.h>
+#include <uORB/topics/vehicle_thrust_setpoint.h>
 
 #include "Trajectory.hpp"
 
@@ -110,7 +115,16 @@ private:
 	nrt::Vector4f reference(hrt_abstime now, float ahead) const;
 	nrt::Vector4f target(hrt_abstime now) const;
 	nrt::Vector4f limit(const nrt::Vector4f &u);
-	void publish(const nrt::Vector4f &u);
+	void publishRates(const nrt::Vector4f &u);
+	void publishRotors(const nrt::Vector4f &wrench);
+
+	/** Input kept after an update of the parameters. Changing NRT_INPUT in flight has no effect. */
+	bool rotors() const { return _input == nrt::Input::Torques; }
+
+	/** What is commanded for u: u itself, or for the rotors u with the damping. */
+	nrt::Vector4f command(const nrt::Vector4f &u, const matrix::Vector3f &w);
+
+	float motorCommand(float thrust) const;
 	void publishStatus(const nrt::State &x, hrt_abstime now);
 	float random();
 
@@ -122,10 +136,15 @@ private:
 	uORB::Subscription _offboard_control_mode_sub{ORB_ID(offboard_control_mode)};
 
 	uORB::Publication<vehicle_rates_setpoint_s> _rates_setpoint_pub{ORB_ID(vehicle_rates_setpoint)};
+	uORB::Publication<actuator_motors_s> _actuator_motors_pub{ORB_ID(actuator_motors)};
+	uORB::Publication<vehicle_thrust_setpoint_s> _thrust_setpoint_pub{ORB_ID(vehicle_thrust_setpoint)};    // for the land detector
 	uORB::Publication<nrt_status_s> _status_pub{ORB_ID(nrt_status)};
 	uORB::Publication<offboard_control_mode_s> _heartbeat_pub{ORB_ID(offboard_control_mode)};
 
+	nrt::Input _input{nrt::Input::BodyRates};
 	nrt::Params _model{};
+	nrt::Mixer _mixer;
+	bool _mixer_ok{false};
 	nrt::Vector4f _alpha;
 	nrt::DisturbanceObserver _observer;
 
@@ -139,6 +158,7 @@ private:
 	uint32_t _seed{1};
 
 	nrt::Vector4f _u;
+	nrt::Vector4f _command;                 ///< published last, see command()
 	nrt::Vector4f _direction;
 	nrt::Vector4f _origin;                  ///< position and yaw at which the reference starts
 	hrt_abstime _start{0};
@@ -172,6 +192,26 @@ private:
 		(ParamFloat<px4::params::NRT_THR_C>) _param_nrt_thr_c,
 		(ParamInt<px4::params::NRT_PATH>) _param_nrt_path,
 		(ParamFloat<px4::params::NRT_SPEED>) _param_nrt_speed,
-		(ParamBool<px4::params::NRT_SIM_HB>) _param_nrt_sim_hb
+		(ParamBool<px4::params::NRT_SIM_HB>) _param_nrt_sim_hb,
+		(ParamInt<px4::params::NRT_INPUT>) _param_nrt_input,
+		(ParamFloat<px4::params::NRT_DAMP>) _param_nrt_damp,
+		(ParamFloat<px4::params::NRT_IXX>) _param_nrt_ixx,
+		(ParamFloat<px4::params::NRT_IYY>) _param_nrt_iyy,
+		(ParamFloat<px4::params::NRT_IZZ>) _param_nrt_izz,
+		(ParamFloat<px4::params::NRT_KM>) _param_nrt_km,
+		(ParamFloat<px4::params::NRT_UMIN>) _param_nrt_umin,
+		(ParamFloat<px4::params::NRT_UMAX>) _param_nrt_umax,
+		(ParamFloat<px4::params::CA_ROTOR0_PX>) _param_ca_rotor0_px,
+		(ParamFloat<px4::params::CA_ROTOR0_PY>) _param_ca_rotor0_py,
+		(ParamFloat<px4::params::CA_ROTOR0_KM>) _param_ca_rotor0_km,
+		(ParamFloat<px4::params::CA_ROTOR1_PX>) _param_ca_rotor1_px,
+		(ParamFloat<px4::params::CA_ROTOR1_PY>) _param_ca_rotor1_py,
+		(ParamFloat<px4::params::CA_ROTOR1_KM>) _param_ca_rotor1_km,
+		(ParamFloat<px4::params::CA_ROTOR2_PX>) _param_ca_rotor2_px,
+		(ParamFloat<px4::params::CA_ROTOR2_PY>) _param_ca_rotor2_py,
+		(ParamFloat<px4::params::CA_ROTOR2_KM>) _param_ca_rotor2_km,
+		(ParamFloat<px4::params::CA_ROTOR3_PX>) _param_ca_rotor3_px,
+		(ParamFloat<px4::params::CA_ROTOR3_PY>) _param_ca_rotor3_py,
+		(ParamFloat<px4::params::CA_ROTOR3_KM>) _param_ca_rotor3_km
 	)
 };
