@@ -47,7 +47,8 @@ PARAM_DEFINE_INT32(NRT_EN, 0);
  *
  * @value 0 NRT: one step per update, then hold
  * @value 1 NRT+: refresh with the newest state between updates
- * @value 2 Constant gain: NRT+ whose only update is the hover
+ * @value 2 Constant gain: NRT+ whose only update is the hover at the yaw of the start
+ * @value 3 Constant gain that turns with the heading of the vehicle
  *
  * @group NRT Control
  */

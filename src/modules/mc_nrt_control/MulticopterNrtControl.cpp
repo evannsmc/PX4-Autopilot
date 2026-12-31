@@ -140,10 +140,10 @@ void MulticopterNrtControl::engage(const nrt::State &x, hrt_abstime now)
 
 	for (Update &update : _link) { update.arrives = 0; }
 
-	if (_param_nrt_mode.get() == ConstantGain) {
-		// The hover with the yaw of the start, whose prediction is exact for ever
-		nrt::State hover;
-		hover.q = matrix::Quatf(matrix::Eulerf(0.f, 0.f, _origin(3)));
+	if (constantGain()) {
+		// The hover, whose prediction is exact for ever, with the yaw of the start or, for a gain that turns with the vehicle, at zero yaw
+		nrt::State hover{};
+		hover.q = matrix::Quatf(matrix::Eulerf(0.f, 0.f, _param_nrt_mode.get() == TurningGain ? 0.f : _origin(3)));
 		_have_update = nrt::linearize(_input, _model, hover, _u, _param_nrt_t.get(), _param_nrt_steps.get(),
 					      _update.lin);
 		_update.sampled = now;
@@ -176,7 +176,7 @@ float MulticopterNrtControl::random()
 
 void MulticopterNrtControl::sample(const nrt::State &x, hrt_abstime now)
 {
-	if (_param_nrt_mode.get() == ConstantGain || now < _next_sample) { return; }
+	if (constantGain() || now < _next_sample) { return; }
 
 	const hrt_abstime period = static_cast<hrt_abstime>(1e6f / math::max(_param_nrt_rate.get(), 1.f));
 	_next_sample += period;
@@ -427,7 +427,8 @@ void MulticopterNrtControl::Run()
 
 		} else {
 			perf_begin(_refresh_perf);
-			_direction = nrt::newton(_update.lin, x, _u, target(now));
+			_direction = _param_nrt_mode.get() == TurningGain ? nrt::newtonInHeadingFrame(_update.lin, x, _u, target(now))
+				     : nrt::newton(_update.lin, x, _u, target(now));
 			_u = limit(nrt::step(_u, _direction, _alpha, dt));
 			perf_end(_refresh_perf);
 		}
@@ -469,7 +470,7 @@ int MulticopterNrtControl::custom_command(int argc, char *argv[])
 int MulticopterNrtControl::print_status()
 {
 	PX4_INFO("%s, %s, %u updates", _engaged ? "engaged" : "not engaged", _param_nrt_mode.get() == Hold ? "NRT" :
-		 _param_nrt_mode.get() == Plus ? "NRT+" : "constant gain", (unsigned)_updates);
+		 _param_nrt_mode.get() == Plus ? "NRT+" : _param_nrt_mode.get() == TurningGain ? "constant gain, turning" : "constant gain", (unsigned)_updates);
 	PX4_INFO("u: %.2f N, %.3f %.3f %.3f %s", (double)_u(0), (double)_u(1), (double)_u(2), (double)_u(3), rotors() ? "N m" : "rad/s");
 
 	if (_param_nrt_input.get() == 1 && !_mixer_ok) { PX4_WARN("rotor thrusts need CA_ROTORn_PX and _PY in metres, and the inertia"); }

@@ -89,7 +89,8 @@ public:
 	bool init();
 
 private:
-	enum Mode : int32_t { Hold = 0, Plus = 1, ConstantGain = 2 };
+	enum Mode : int32_t { Hold = 0, Plus = 1, ConstantGain = 2, TurningGain = 3 };
+	bool constantGain() const { return _param_nrt_mode.get() == ConstantGain || _param_nrt_mode.get() == TurningGain; }
 
 	struct Update {
 		nrt::Linearization lin;

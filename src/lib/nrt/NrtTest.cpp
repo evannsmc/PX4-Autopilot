@@ -138,6 +138,36 @@ TEST(NrtTest, RefreshWithoutChangeIsTheNewtonStep)
 	EXPECT_LT(newton(lin, lin.x, lin.u, lin.y).norm(), 1e-4f);
 }
 
+TEST(NrtTest, HeadingFrameEqualsLinearizationAtThatYaw)
+{
+	for (const Input input : {Input::BodyRates, Input::Torques}) {
+		const Params par = params(input == Input::Torques);
+		Vector4f u;
+		u(0) = par.mass * par.gravity;
+		Linearization north;
+		State hover{};
+		ASSERT_TRUE(linearize(input, par, hover, u, .3f, 10, north));
+
+		for (const float yaw : {0.f, .7f, 2.5f, -3.1f}) {
+			State x{};
+			x.p = matrix::Vector3f(.4f, -.3f, -1.f);
+			x.v = matrix::Vector3f(-.5f, 1.f, .2f);
+			x.q = matrix::Quatf(matrix::Eulerf(.15f, -.2f, yaw));
+			x.w = matrix::Vector3f(.3f, -.2f, .4f);
+			const float r[4] = {.6f, -.1f, -1.1f, matrix::wrap_pi(yaw + .2f)};
+			const float du[4] = {1.f, .02f, -.03f, .01f};
+			const Vector4f now = u + Vector4f(du);
+
+			State turned{};
+			turned.q = matrix::Quatf(matrix::Eulerf(0.f, 0.f, matrix::Eulerf(x.q).psi()));
+			Linearization there;
+			ASSERT_TRUE(linearize(input, par, turned, u, .3f, 10, there));
+			const Vector4f want = newton(there, x, now, Vector4f(r));
+			EXPECT_LT(distance(newtonInHeadingFrame(north, x, now, Vector4f(r)), want), 2e-3f * want.norm()) << yaw;
+		}
+	}
+}
+
 TEST(NrtTest, StepNeverOvershoots)
 {
 	const float d_data[4] = {1.f, -2.f, 3.f, -4.f};

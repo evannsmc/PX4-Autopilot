@@ -95,6 +95,12 @@ bool linearize(Input input, const Params &params, const State &x, const Vector4f
  */
 Vector4f newton(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target);
 
+/**
+ * The same for a linearization at zero yaw that turns with the vehicle: a constant gain in the frame of the current heading.
+ * The equations of motion do not depend on the heading, so this equals newton() with the linearization turned to that yaw.
+ */
+Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target);
+
 /** Exact solution of the flow over dt for a frozen target. Does not overshoot for any dt. */
 Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alpha, float dt);
 

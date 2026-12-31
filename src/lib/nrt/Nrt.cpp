@@ -334,6 +334,23 @@ Vector4f newton(const Linearization &lin, const State &x, const Vector4f &u, con
 	return Vector4f(lin.gu_inv * e) - (u - lin.u);      // the change of the input enters through G_u^-1 G_u = I
 }
 
+Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target)
+{
+	const float yaw = matrix::Eulerf(x.q).psi();
+	const matrix::Quatf back(matrix::Eulerf(0.f, 0.f, -yaw));
+	State turned = x;
+	turned.p = back.rotateVector(x.p);
+	turned.v = back.rotateVector(x.v);
+	turned.q = back * x.q;
+	const Vector3f position = back.rotateVector(Vector3f(target(0), target(1), target(2)));
+	Vector4f turned_target;
+
+	for (int i = 0; i < 3; i++) { turned_target(i) = position(i); }
+
+	turned_target(3) = target(3) - yaw;      // newton() wraps the difference
+	return newton(lin, turned, u, turned_target);
+}
+
 Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alpha, float dt)
 {
 	Vector4f out;
