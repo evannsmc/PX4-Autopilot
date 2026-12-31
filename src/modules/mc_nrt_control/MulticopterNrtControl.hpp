@@ -115,7 +115,8 @@ private:
 
 	nrt::Vector4f reference(hrt_abstime now, float ahead) const;
 	nrt::Vector4f target(hrt_abstime now) const;
-	nrt::Vector4f limit(const nrt::Vector4f &u);
+	nrt::Vector4f limit(const nrt::Vector4f &u, const matrix::Vector3f &w);
+	nrt::Vector4f damping(const matrix::Vector3f &w) const;
 	void publishRates(const nrt::Vector4f &u);
 	void publishRotors(const nrt::Vector4f &wrench);
 
@@ -181,6 +182,7 @@ private:
 		(ParamFloat<px4::params::NRT_T>) _param_nrt_t,
 		(ParamInt<px4::params::NRT_STEPS>) _param_nrt_steps,
 		(ParamFloat<px4::params::NRT_EST>) _param_nrt_est,
+		(ParamInt<px4::params::NRT_TURN>) _param_nrt_turn,
 		(ParamFloat<px4::params::NRT_DLY>) _param_nrt_dly,
 		(ParamFloat<px4::params::NRT_JIT>) _param_nrt_jit,
 		(ParamFloat<px4::params::NRT_LOSS>) _param_nrt_loss,

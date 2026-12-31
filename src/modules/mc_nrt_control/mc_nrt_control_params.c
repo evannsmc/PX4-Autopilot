@@ -123,6 +123,14 @@ PARAM_DEFINE_INT32(NRT_STEPS, 8);
 PARAM_DEFINE_FLOAT(NRT_EST, 0.0f);
 
 /**
+ * NRT+ turns the last linearization with the heading
+ *
+ * @boolean
+ * @group NRT Control
+ */
+PARAM_DEFINE_INT32(NRT_TURN, 0);
+
+/**
  * Emulated link: delay of every update
  *
  * @unit ms

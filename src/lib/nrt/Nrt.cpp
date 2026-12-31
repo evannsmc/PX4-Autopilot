@@ -336,7 +336,7 @@ Vector4f newton(const Linearization &lin, const State &x, const Vector4f &u, con
 
 Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target)
 {
-	const float yaw = matrix::Eulerf(x.q).psi();
+	const float yaw = matrix::Eulerf(x.q).psi() - matrix::Eulerf(lin.x.q).psi();
 	const matrix::Quatf back(matrix::Eulerf(0.f, 0.f, -yaw));
 	State turned = x;
 	turned.p = back.rotateVector(x.p);

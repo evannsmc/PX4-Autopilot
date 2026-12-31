@@ -234,10 +234,20 @@ bool MulticopterNrtControl::receive(hrt_abstime now)
 	return received;
 }
 
-Vector4f MulticopterNrtControl::limit(const Vector4f &u)
+Vector4f MulticopterNrtControl::damping(const Vector3f &w) const
+{
+	Vector4f out;
+	out.setZero();
+
+	if (rotors()) { for (int i = 0; i < 3; i++) { out(1 + i) = _model.damping * _model.inertia(i) * w(i); } }
+
+	return out;
+}
+
+Vector4f MulticopterNrtControl::limit(const Vector4f &u, const Vector3f &w)
 {
 	if (rotors()) {
-		const Vector4f feasible = _mixer.limit(u);
+		const Vector4f feasible = _mixer.limit(u, damping(w));      // the rotors deliver the input without the damping
 
 		if (Vector4f(feasible - u).norm() > 1e-4f) { _flags |= nrt_status_s::FLAG_LIMITED; }
 
@@ -260,11 +270,7 @@ Vector4f MulticopterNrtControl::command(const Vector4f &u, const Vector3f &w)
 {
 	if (!rotors()) { return u; }
 
-	Vector4f out = u;
-
-	for (int i = 0; i < 3; i++) { out(1 + i) -= _model.damping * _model.inertia(i) * w(i); }
-
-	return limit(out);
+	return limit(u, w) - damping(w);
 }
 
 float MulticopterNrtControl::motorCommand(float thrust) const
@@ -406,7 +412,7 @@ void MulticopterNrtControl::Run()
 			for (int i = 0; i < 3; i++) { _u(1 + i) *= _model.damping * _model.inertia(i); }
 		}
 
-		_u = limit(_u);
+		_u = limit(_u, x.w);
 
 	} else {
 		if (_param_nrt_est.get() > 0.f) { _observer.update(_model, x, _command(0), _param_nrt_est.get(), dt); }
@@ -422,14 +428,14 @@ void MulticopterNrtControl::Run()
 				// As published: one Euler step over the period of the updates
 				const float period = math::max(1.f / math::max(_param_nrt_rate.get(), 1.f), dt);
 				_direction = _update.direction;
-				_u = limit(_u + _direction.emult(_alpha) * period);
+				_u = limit(_u + _direction.emult(_alpha) * period, x.w);
 			}
 
 		} else {
 			perf_begin(_refresh_perf);
-			_direction = _param_nrt_mode.get() == TurningGain ? nrt::newtonInHeadingFrame(_update.lin, x, _u, target(now))
+			_direction = _param_nrt_mode.get() == TurningGain || _param_nrt_turn.get() == 1 ? nrt::newtonInHeadingFrame(_update.lin, x, _u, target(now))
 				     : nrt::newton(_update.lin, x, _u, target(now));
-			_u = limit(nrt::step(_u, _direction, _alpha, dt));
+			_u = limit(nrt::step(_u, _direction, _alpha, dt), x.w);
 			perf_end(_refresh_perf);
 		}
 	}

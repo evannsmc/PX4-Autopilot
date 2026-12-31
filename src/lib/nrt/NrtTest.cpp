@@ -168,6 +168,52 @@ TEST(NrtTest, HeadingFrameEqualsLinearizationAtThatYaw)
 	}
 }
 
+// Turning an old linearization by d gives what the same flight, turned as a whole by d, had given
+TEST(NrtTest, OldLinearizationTurnsWithTheHeading)
+{
+	for (const Input input : {Input::BodyRates, Input::Torques}) {
+		const Params par = params(input == Input::Torques);
+		const float du[4] = {par.mass * par.gravity + 2.f, .1f, -.05f, .02f};
+		const Vector4f u(du);
+		State old{};
+		old.p = matrix::Vector3f(1.f, 2.f, -1.f);
+		old.v = matrix::Vector3f(1.5f, -.5f, .3f);
+		old.q = matrix::Quatf(matrix::Eulerf(.3f, -.4f, .5f));
+		old.w = matrix::Vector3f(.5f, .4f, .3f);
+		const float d = 1.2f;
+		const matrix::Quatf turn(matrix::Eulerf(0.f, 0.f, d));
+		State old_turned = old;
+		old_turned.p = turn.rotateVector(old.p);
+		old_turned.v = turn.rotateVector(old.v);
+		old_turned.q = turn * old.q;
+		Linearization a, b;
+		ASSERT_TRUE(linearize(input, par, old, u, .3f, 10, a));
+		ASSERT_TRUE(linearize(input, par, old_turned, u, .3f, 10, b));
+
+		State now = old_turned;     // the same heading as old_turned, everything else has moved
+		now.p += matrix::Vector3f(.1f, -.2f, .05f);
+		now.v += matrix::Vector3f(-.3f, .2f, .1f);
+		const float r[4] = {-1.f, 2.f, -1.2f, 1.9f};
+		const Vector4f want = newton(b, now, u, Vector4f(r));
+		EXPECT_LT(distance(newtonInHeadingFrame(a, now, u, Vector4f(r)), want), 2e-3f * want.norm());
+	}
+}
+
+// A steady turn needs a large input against the damping, but almost no torque from the rotors
+TEST(NrtTest, SteadyTurnIsNotLimited)
+{
+	const Mixer m = mixer();
+	const float hover[4] = {20.f, 0.f, 0.f, 0.f};
+	const float damping[4] = {0.f, 0.f, 0.f, 1.5f};
+	const Vector4f in = Vector4f(hover) + Vector4f(damping);
+	EXPECT_GT(distance(m.limit(in), in), .1f);
+	EXPECT_LT(distance(m.limit(in, Vector4f(damping)), in), 1e-5f);
+
+	const float more[4] = {0.f, 0.f, 0.f, 5.f};
+	const Vector4f applied = m.limit(in + Vector4f(more), Vector4f(damping)) - Vector4f(damping);
+	EXPECT_LT(distance(m.limit(applied), applied), 1e-3f);      // what is left for the rotors is feasible
+}
+
 TEST(NrtTest, StepNeverOvershoots)
 {
 	const float d_data[4] = {1.f, -2.f, 3.f, -4.f};

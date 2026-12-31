@@ -96,8 +96,8 @@ bool linearize(Input input, const Params &params, const State &x, const Vector4f
 Vector4f newton(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target);
 
 /**
- * The same for a linearization at zero yaw that turns with the vehicle: a constant gain in the frame of the current heading.
- * The equations of motion do not depend on the heading, so this equals newton() with the linearization turned to that yaw.
+ * The same with the linearization turned by the change of heading since it was made. The equations of motion do not depend on the
+ * heading, so the turn is exact. With the hover at zero yaw this is a constant gain in the frame of the current heading.
  */
 Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target);
 
@@ -135,6 +135,9 @@ public:
 
 	/** Closest wrench by the rule above. A feasible wrench is returned unchanged. */
 	Vector4f limit(const Vector4f &wrench) const;
+
+	/** The same for an input of which the vehicle subtracts `internal` (the damping torque) before the rotors: only the rest is limited. */
+	Vector4f limit(const Vector4f &input, const Vector4f &internal) const { return limit(Vector4f(input - internal)) + internal; }
 
 private:
 	matrix::SquareMatrix<float, 4> _mix;
