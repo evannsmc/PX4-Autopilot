@@ -54,10 +54,12 @@ namespace nrt
 enum class Path : int32_t {
 	Hover = 0, Circle = 1, FigureEight = 2,
 	CircleA = 10, CircleB = 11, LemniscateA = 12, LemniscateB = 13, LemniscateC = 14,
-	HelixA = 15, HelixB = 16, CircleC = 17, Sawtooth = 18, Triangle = 19
+	HelixA = 15, HelixB = 16, CircleC = 17, Sawtooth = 18, Triangle = 19,
+	LargeCircle = 20, LargeCircleTurning = 21, LargeLemniscate = 22
 };
 
 static constexpr float EASE_IN = 3.f;   ///< [s] until full speed, or until the vehicle is on the path
+static constexpr float EASE_IN_LARGE = 5.f;
 
 /** Point of a closed polygon, s in corners */
 template<int N>
@@ -144,6 +146,29 @@ inline Vector4f tcst_path(Path path, float speed, float t)
 	return out;
 }
 
+/**
+ * Level paths for large tilt angles, without the entry. The circle keeps the tilt constant: tan(tilt) = 2 speed^2 / g, 30 deg at
+ * speed 1.68 and 45 deg at 2.21. The lemniscate reaches 30 deg at speed 1.88 and 45 deg at 2.5.
+ */
+inline Vector4f large_path(Path path, float speed, float t)
+{
+	const float s = speed * t;
+	Vector4f out;
+	out.setZero();
+
+	if (path == Path::LargeLemniscate) {
+		out(0) = 1.5f * sinf(s);
+		out(1) = 3.f * sinf(.5f * s);
+
+	} else {
+		out(0) = 2.f * cosf(s);
+		out(1) = 2.f * sinf(s);
+		out(3) = path == Path::LargeCircleTurning ? s : 0.f;     // the same side always points outwards
+	}
+
+	return out;
+}
+
 /** Offset [position NED, yaw] at time t after the start. Before the start: the start. */
 inline Vector4f trajectory(Path path, float speed, float t)
 {
@@ -153,9 +178,10 @@ inline Vector4f trajectory(Path path, float speed, float t)
 	if (t <= 0.f) { return out; }
 
 	if (path >= Path::CircleA) {
-		const float s = math::min(t / EASE_IN, 1.f);
+		const bool large = path >= Path::LargeCircle;
+		const float s = math::min(t / (large ? EASE_IN_LARGE : EASE_IN), 1.f);
 		const float weight = s * s * s * s * s * (126.f + s * (-420.f + s * (540.f + s * (-315.f + s * 70.f))));
-		return tcst_path(path, speed, t) * weight;
+		return (large ? large_path(path, speed, t) : tcst_path(path, speed, t)) * weight;
 	}
 
 	const float s = speed * (t < EASE_IN ? t * t / (2.f * EASE_IN) : t - EASE_IN / 2.f);

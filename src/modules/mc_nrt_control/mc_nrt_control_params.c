@@ -256,6 +256,9 @@ PARAM_DEFINE_INT32(NRT_SEED, 0);
  * @value 17 Circle C (TCST)
  * @value 18 Sawtooth (TCST)
  * @value 19 Triangle (TCST)
+ * @value 20 Large circle, constant tilt
+ * @value 21 Large circle, turning in yaw
+ * @value 22 Large lemniscate
  *
  * @group NRT Control
  */

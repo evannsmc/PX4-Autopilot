@@ -48,17 +48,29 @@ TEST(NrtTrajectory, SamePathsAsRos)
 
 static float size(const nrt::Vector4f &v) { return sqrtf(v(0) * v(0) + v(1) * v(1) + v(2) * v(2) + v(3) * v(3)); }
 
+// The tilt that the reference asks for on the large circle is the one in the comment of large_path()
+TEST(NrtTrajectory, LargeCircleHasConstantTilt)
+{
+	const float h = .02f;
+
+	for (float t = 8.f; t < 20.f; t += .7f) {
+		const nrt::Vector4f a = (nrt::trajectory(nrt::Path::LargeCircle, 1.683f, t + h) - nrt::trajectory(nrt::Path::LargeCircle, 1.683f, t) * 2.f
+					 + nrt::trajectory(nrt::Path::LargeCircle, 1.683f, t - h)) / (h * h);
+		EXPECT_NEAR(atanf(sqrtf(a(0) * a(0) + a(1) * a(1)) / 9.81f), math::radians(30.f), .01f);
+	}
+}
+
 // Every path leaves the hover position at rest, does not jump, and never goes more than 0.35 m below the start
 TEST(NrtTrajectory, StartsAtRestWithoutJumps)
 {
-	for (int path : {0, 1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}) {
+	for (int path : {0, 1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22}) {
 		nrt::Vector4f last = nrt::trajectory(static_cast<nrt::Path>(path), 2.f, 0.f);
 		EXPECT_LT(size(last), FLT_EPSILON);
 		EXPECT_LT(size(nrt::trajectory(static_cast<nrt::Path>(path), 2.f, .05f)), .002f);
 
 		for (float t = 0.f; t < 130.f; t += .01f) {
 			const nrt::Vector4f r = nrt::trajectory(static_cast<nrt::Path>(path), 2.f, t);
-			EXPECT_LT(size(r - last), .03f) << "path " << path << " t " << t;
+			EXPECT_LT(size(r - last), path < 20 ? .03f : .08f) << "path " << path << " t " << t;
 			EXPECT_LT(r(2), .36f);
 			last = r;
 		}
