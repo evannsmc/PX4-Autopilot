@@ -90,6 +90,8 @@ public:
 
 private:
 	enum Mode : int32_t { Hold = 0, Plus = 1, ConstantGain = 2, TurningGain = 3 };
+	/** NRT+ goes back to the hover linearization while the vehicle is closer to the hover than to the last update */
+	bool nearest() const { return _param_nrt_mode.get() == Plus && _param_nrt_near.get() == 1; }
 	bool constantGain() const { return _param_nrt_mode.get() == ConstantGain || _param_nrt_mode.get() == TurningGain; }
 
 	struct Update {
@@ -155,6 +157,7 @@ private:
 	Update _new;                            ///< work space, too large for the stack
 	Update _update;                         ///< in use
 	bool _have_update{false};
+	nrt::Linearization _hover;              ///< at zero yaw, see NRT_NEAR
 	uint32_t _updates{0};
 	hrt_abstime _next_sample{0};
 	uint32_t _seed{1};
@@ -183,6 +186,7 @@ private:
 		(ParamInt<px4::params::NRT_STEPS>) _param_nrt_steps,
 		(ParamFloat<px4::params::NRT_EST>) _param_nrt_est,
 		(ParamInt<px4::params::NRT_TURN>) _param_nrt_turn,
+		(ParamInt<px4::params::NRT_NEAR>) _param_nrt_near,
 		(ParamFloat<px4::params::NRT_DLY>) _param_nrt_dly,
 		(ParamFloat<px4::params::NRT_JIT>) _param_nrt_jit,
 		(ParamFloat<px4::params::NRT_LOSS>) _param_nrt_loss,

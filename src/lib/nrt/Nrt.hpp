@@ -101,6 +101,13 @@ Vector4f newton(const Linearization &lin, const State &x, const Vector4f &u, con
  */
 Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Vector4f &u, const Vector4f &target);
 
+/**
+ * How far the vehicle is from the point of a linearization, squared: the angle between the thrust axes [rad], the difference of the
+ * rotations predicted over T [rad] and the relative difference of the thrusts. Position, velocity and heading do not count, because
+ * the equations of motion do not depend on them (use newtonInHeadingFrame()).
+ */
+float distance2(Input input, const Params &params, const Linearization &lin, const State &x, const Vector4f &u);
+
 /** Exact solution of the flow over dt for a frozen target. Does not overshoot for any dt. */
 Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alpha, float dt);
 

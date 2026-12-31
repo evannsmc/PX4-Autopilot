@@ -21,3 +21,4 @@ uint8 FLAG_STATE_INVALID = 2	# no valid position: levelling out at hover thrust
 uint8 FLAG_NO_UPDATE = 4	# no usable update yet
 uint8 FLAG_SINGULAR = 8		# the last prediction could not be inverted, the update before stays in use
 uint8 FLAG_LIMITED = 16		# the input is at a limit
+uint8 FLAG_HOVER_LINEARIZATION = 32	# the hover is closer than the last update, see NRT_NEAR

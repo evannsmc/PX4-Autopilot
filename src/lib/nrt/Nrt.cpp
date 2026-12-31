@@ -351,6 +351,31 @@ Vector4f newtonInHeadingFrame(const Linearization &lin, const State &x, const Ve
 	return newton(lin, turned, u, turned_target);
 }
 
+// Rotation over T in the body frame, with the rates (BodyRates) or with the torques against the damping (Torques)
+static Vector3f predictedRotation(Input input, const Params &par, const State &x, const Vector4f &u, float T)
+{
+	const Vector3f in(u(1), u(2), u(3));
+
+	if (input == Input::BodyRates) { return in * T; }
+
+	const float d = par.damping * T;
+	const float from_rate = d > 1e-2f ? -expm1f(-d) / par.damping : T;
+	const float from_torque = d > 1e-2f ? (T - from_rate) / par.damping : .5f * T * T;
+	return x.w * from_rate + in.edivide(par.inertia) * from_torque;
+}
+
+float distance2(Input input, const Params &par, const Linearization &lin, const State &x, const Vector4f &u)
+{
+	const Vector3f down(0.f, 0.f, 1.f);
+	// Seen in the frame of each heading, so that a turn about the vertical does not count
+	const Vector3f axis = matrix::Quatf(matrix::Eulerf(0.f, 0.f, -matrix::Eulerf(x.q).psi())).rotateVector(x.q.rotateVector(down));
+	const Vector3f axis_lin = matrix::Quatf(matrix::Eulerf(0.f, 0.f, -matrix::Eulerf(lin.x.q).psi())).rotateVector(lin.x.q.rotateVector(down));
+	const float tilt = atan2f(axis.cross(axis_lin).norm(), axis.dot(axis_lin));
+	const Vector3f rotation = predictedRotation(input, par, x, u, lin.T) - predictedRotation(input, par, lin.x, lin.u, lin.T);
+	const float thrust = (u(0) - lin.u(0)) / (par.mass * par.gravity);
+	return tilt * tilt + rotation.norm_squared() + thrust * thrust;
+}
+
 Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alpha, float dt)
 {
 	Vector4f out;

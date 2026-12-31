@@ -199,6 +199,38 @@ TEST(NrtTest, OldLinearizationTurnsWithTheHeading)
 	}
 }
 
+TEST(NrtTest, DistanceToALinearization)
+{
+	for (const Input input : {Input::BodyRates, Input::Torques}) {
+		const Params par = params(input == Input::Torques);
+		Vector4f u;
+		u(0) = par.mass * par.gravity;
+		State hover{};
+		State tilted{};
+		tilted.q = matrix::Quatf(matrix::Eulerf(.5f, 0.f, 0.f));
+		Linearization at_hover, at_tilt;
+		ASSERT_TRUE(linearize(input, par, hover, u, .3f, 10, at_hover));
+		ASSERT_TRUE(linearize(input, par, tilted, u, .3f, 10, at_tilt));
+
+		EXPECT_LT(distance2(input, par, at_tilt, tilted, u), 1e-6f);
+		EXPECT_NEAR(distance2(input, par, at_hover, tilted, u), .25f, 1e-4f);
+
+		State elsewhere = tilted;     // position, velocity and heading do not count
+		elsewhere.p = matrix::Vector3f(5.f, 1.f, -2.f);
+		elsewhere.v = matrix::Vector3f(2.f, 3.f, 0.f);
+		elsewhere.q = matrix::Quatf(matrix::Eulerf(.5f, 0.f, 2.f));
+		EXPECT_LT(distance2(input, par, at_tilt, elsewhere, u), 1e-5f);
+
+		// A constant rate of 2 rad/s turns the vehicle by 0.6 rad over T, with rates or with the torques that hold it against the damping
+		State turning{};
+		Vector4f in = u;
+
+		if (input == Input::BodyRates) { in(1) = 2.f; } else { turning.w(0) = 2.f; in(1) = 2.f * par.damping * par.inertia(0); }
+
+		EXPECT_NEAR(distance2(input, par, at_hover, turning, in), .36f, 1e-3f);
+	}
+}
+
 // A steady turn needs a large input against the damping, but almost no torque from the rotors
 TEST(NrtTest, SteadyTurnIsNotLimited)
 {

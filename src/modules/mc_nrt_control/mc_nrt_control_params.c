@@ -131,6 +131,14 @@ PARAM_DEFINE_FLOAT(NRT_EST, 0.0f);
 PARAM_DEFINE_INT32(NRT_TURN, 0);
 
 /**
+ * NRT+ uses the hover linearization while the vehicle is closer to the hover than to the last update
+ *
+ * @boolean
+ * @group NRT Control
+ */
+PARAM_DEFINE_INT32(NRT_NEAR, 0);
+
+/**
  * Emulated link: delay of every update
  *
  * @unit ms

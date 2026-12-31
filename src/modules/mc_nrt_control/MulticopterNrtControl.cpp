@@ -148,6 +148,8 @@ void MulticopterNrtControl::engage(const nrt::State &x, hrt_abstime now)
 					      _update.lin);
 		_update.sampled = now;
 	}
+
+	if (nearest()) { nrt::linearize(_input, _model, nrt::State{}, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _hover); }
 }
 
 Vector4f MulticopterNrtControl::reference(hrt_abstime now, float ahead) const
@@ -433,7 +435,12 @@ void MulticopterNrtControl::Run()
 
 		} else {
 			perf_begin(_refresh_perf);
-			_direction = _param_nrt_mode.get() == TurningGain || _param_nrt_turn.get() == 1 ? nrt::newtonInHeadingFrame(_update.lin, x, _u, target(now))
+			const bool hover = nearest() && nrt::distance2(_input, _model, _hover, x, _u) < nrt::distance2(_input, _model, _update.lin, x, _u);
+
+			if (hover) { _flags |= nrt_status_s::FLAG_HOVER_LINEARIZATION; }
+
+			_direction = hover ? nrt::newtonInHeadingFrame(_hover, x, _u, target(now))
+				     : _param_nrt_mode.get() == TurningGain || _param_nrt_turn.get() == 1 ? nrt::newtonInHeadingFrame(_update.lin, x, _u, target(now))
 				     : nrt::newton(_update.lin, x, _u, target(now));
 			_u = limit(nrt::step(_u, _direction, _alpha, dt), x.w);
 			perf_end(_refresh_perf);
