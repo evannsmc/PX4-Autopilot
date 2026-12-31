@@ -47,6 +47,7 @@
 #include <math.h>
 #include <mathlib/mathlib.h>
 #include <lib/nrt/Nrt.hpp>
+#include "FlipReference.hpp"
 
 namespace nrt
 {
@@ -55,7 +56,8 @@ enum class Path : int32_t {
 	Hover = 0, Circle = 1, FigureEight = 2,
 	CircleA = 10, CircleB = 11, LemniscateA = 12, LemniscateB = 13, LemniscateC = 14,
 	HelixA = 15, HelixB = 16, CircleC = 17, Sawtooth = 18, Triangle = 19,
-	LargeCircle = 20, LargeCircleTurning = 21, LargeLemniscate = 22
+	LargeCircle = 20, LargeCircleTurning = 21, LargeLemniscate = 22,
+	Flip = 23, FlipFast = 24
 };
 
 static constexpr float EASE_IN = 3.f;   ///< [s] until full speed, or until the vehicle is on the path
@@ -169,6 +171,25 @@ inline Vector4f large_path(Path path, float speed, float t)
 	return out;
 }
 
+/** One flip of a table: cubic between the rows, at rest after the end. */
+template<int N>
+inline void flip(const float(&table)[N][4], float t, float &east, float &down)
+{
+	const float s = math::constrain(t / FLIP_STEP, 0.f, static_cast<float>(N - 1));
+	const int i = math::min(static_cast<int>(s), N - 2);
+	const float x = s - i;
+	const float *a = table[i];
+	const float *b = table[i + 1];
+	const float h01 = x * x * (3.f - 2.f * x);
+	const float h10 = x * (1.f - x) * (1.f - x) * FLIP_STEP;
+	const float h11 = x * x * (x - 1.f) * FLIP_STEP;
+	east = a[0] + (b[0] - a[0]) * h01 + a[2] * h10 + b[2] * h11;
+	down = a[1] + (b[1] - a[1]) * h01 + a[3] * h10 + b[3] * h11;
+}
+
+static constexpr float FLIP_FIRST = 4.f;     ///< [s] start of the first flip
+static constexpr float FLIP_PERIOD = 10.f;   ///< [s] from one flip to the next, to the right and back to the left in turn
+
 /** Offset [position NED, yaw] at time t after the start. Before the start: the start. */
 inline Vector4f trajectory(Path path, float speed, float t)
 {
@@ -176,6 +197,23 @@ inline Vector4f trajectory(Path path, float speed, float t)
 	out.setZero();
 
 	if (t <= 0.f) { return out; }
+
+	if (path == Path::Flip || path == Path::FlipFast) {
+		if (t < FLIP_FIRST) { return out; }
+
+		const int count = static_cast<int>((t - FLIP_FIRST) / FLIP_PERIOD);
+		const float s = t - FLIP_FIRST - count * FLIP_PERIOD;
+		float side;     // where the flip ends
+		float ignored;
+
+		if (path == Path::Flip) { flip(FLIP, s, out(1), out(2)); flip(FLIP, FLIP_PERIOD, side, ignored); }
+
+		else { flip(FLIP_FAST, s, out(1), out(2)); flip(FLIP_FAST, FLIP_PERIOD, side, ignored); }
+
+		if (count % 2 == 1) { out(1) = side - out(1); }
+
+		return out;
+	}
 
 	if (path >= Path::CircleA) {
 		const bool large = path >= Path::LargeCircle;

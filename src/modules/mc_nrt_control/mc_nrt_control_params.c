@@ -277,6 +277,8 @@ PARAM_DEFINE_INT32(NRT_SEED, 0);
  * @value 20 Large circle, constant tilt
  * @value 21 Large circle, turning in yaw
  * @value 22 Large lemniscate
+ * @value 23 Flips (simulation only)
+ * @value 24 Fast flips, needs NRT_WMAX 10 (simulation only)
  *
  * @group NRT Control
  */

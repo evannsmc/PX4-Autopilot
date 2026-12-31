@@ -60,6 +60,32 @@ TEST(NrtTrajectory, LargeCircleHasConstantTilt)
 	}
 }
 
+// The flips need a thrust between half and one and a half times the weight, point it down once per flip, and return to the start
+TEST(NrtTrajectory, FlipIsFeasible)
+{
+	const float h = .01f;
+
+	for (const nrt::Path path : {nrt::Path::Flip, nrt::Path::FlipFast}) {
+		float lowest = 1.f;
+		nrt::Vector4f last = nrt::trajectory(path, 1.f, 0.f);
+
+		for (float t = 1.f; t < 24.f; t += h) {
+			const nrt::Vector4f r = nrt::trajectory(path, 1.f, t);
+			const nrt::Vector4f a = (nrt::trajectory(path, 1.f, t + h) - r * 2.f + nrt::trajectory(path, 1.f, t - h)) / (h * h);
+			const float thrust = sqrtf(a(1) * a(1) + (a(2) - 9.81f) * (a(2) - 9.81f)) / 9.81f;
+			EXPECT_GT(thrust, .4f) << t;
+			EXPECT_LT(thrust, 1.6f) << t;
+			lowest = fminf(lowest, (9.81f - a(2)) / (9.81f * thrust));
+			EXPECT_LT(r(2), .02f);
+			EXPECT_LT(size(r - last), t < 1.5f ? 1.f : .1f);
+			last = r;
+		}
+
+		EXPECT_LT(lowest, -.95f);
+		EXPECT_LT(size(nrt::trajectory(path, 1.f, 23.5f)), .01f);
+	}
+}
+
 // Every path leaves the hover position at rest, does not jump, and never goes more than 0.35 m below the start
 TEST(NrtTrajectory, StartsAtRestWithoutJumps)
 {
