@@ -159,6 +159,7 @@ set(msg_files
 	ParameterSetValueRequest.msg
 	ParameterSetValueResponse.msg
 	ParameterUpdate.msg
+	NrtStatus.msg
 	PgfStatus.msg
 	PgfValueExpansion.msg
 	PgfValueHessian.msg

@@ -343,6 +343,14 @@ Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alph
 	return out;
 }
 
+void DisturbanceObserver::update(const Params &par, const State &x, float thrust, float bandwidth, float dt)
+{
+	const Vector3f model = Vector3f(0.f, 0.f, par.gravity) + x.q.rotateVector(Vector3f(0.f, 0.f, -thrust / par.mass));
+	const Vector3f error = x.v - _v;
+	_v += (model + _d + error * (2.f * bandwidth)) * dt;
+	_d += error * (bandwidth * bandwidth * dt);
+}
+
 bool Mixer::configure(const float pos_x[4], const float pos_y[4], const float yaw_arm[4], float min, float max)
 {
 	for (int i = 0; i < 4; i++) {

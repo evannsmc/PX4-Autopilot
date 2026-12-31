@@ -1,0 +1,12 @@
+menuconfig MODULES_MC_NRT_CONTROL
+	bool "mc_nrt_control"
+	default n
+	---help---
+		Enable support for mc_nrt_control
+
+menuconfig USER_MC_NRT_CONTROL
+	bool "mc_nrt_control running as userspace module"
+	default y
+	depends on BOARD_PROTECTED && MODULES_MC_NRT_CONTROL
+	---help---
+		Put mc_nrt_control in userspace memory

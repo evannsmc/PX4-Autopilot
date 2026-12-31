@@ -98,6 +98,25 @@ Vector4f newton(const Linearization &lin, const State &x, const Vector4f &u, con
 /** Exact solution of the flow over dt for a frozen target. Does not overshoot for any dt. */
 Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alpha, float dt);
 
+/**
+ * Observer for a constant acceleration disturbance: a wrong mass, wind or a push. Both poles at -bandwidth.
+ * The predicted position shifts by T^2/2 times the estimate, see newton().
+ */
+class DisturbanceObserver
+{
+public:
+	void reset(const matrix::Vector3f &v) { _v = v; _d.setZero(); }
+
+	/** @param thrust total thrust command [N] */
+	void update(const Params &params, const State &x, float thrust, float bandwidth, float dt);
+
+	const matrix::Vector3f &disturbance() const { return _d; }
+
+private:
+	matrix::Vector3f _v;
+	matrix::Vector3f _d;
+};
+
 /** Maps [thrust, torques] to four rotor thrusts. Yaw torque gives way first when a rotor saturates. */
 class Mixer
 {

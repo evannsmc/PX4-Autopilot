@@ -71,6 +71,7 @@ px4_add_romfs_files(
 	3011_jsbsim_hexarotor_x
 
 	4001_gz_x500
+	4098_gz_x500_nrt
 	4099_gz_x500_pgf
 	4002_gz_x500_depth
 	4003_gz_rc_cessna
@@ -103,6 +104,7 @@ px4_add_romfs_files(
 	10030_gazebo-classic_px4vision
 
 	10040_sihsim_quadx
+	10097_sihsim_quadx_nrt
 	10098_sihsim_quadx_pgf_dds
 	10099_sihsim_quadx_pgf
 	10041_sihsim_airplane

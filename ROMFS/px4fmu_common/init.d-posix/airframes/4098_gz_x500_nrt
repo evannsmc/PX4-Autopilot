@@ -1,0 +1,19 @@
+#!/bin/sh
+#
+# @name Gazebo x500 with Newton-Raphson tracking (NRT, NRT+)
+#
+# @type Quadrotor
+#
+# The vehicle of 4001_gz_x500. Mass and thrust curve are derived from the Gazebo model, see 4099_gz_x500_pgf.
+
+. ${R}etc/init.d-posix/airframes/4001_gz_x500
+
+param set-default THR_MDL_FAC 0
+param set-default NRT_EN 1
+param set-default NRT_MASS 2.0643
+param set-default NRT_THR_A 6.176349
+param set-default NRT_THR_B 2.179888
+param set-default NRT_THR_C 0.192343
+
+# No ground station in the headless simulation
+param set-default NAV_DLL_ACT 0

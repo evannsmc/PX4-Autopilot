@@ -46,3 +46,8 @@ if param compare -s PGF_EN 1
 then
 	mc_pgf_control start
 fi
+
+if param compare -s NRT_EN 1
+then
+	mc_nrt_control start
+fi

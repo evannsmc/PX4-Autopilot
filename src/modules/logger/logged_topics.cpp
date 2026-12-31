@@ -221,6 +221,9 @@ void LoggedTopics::add_default_topics()
 	add_optional_topic("pgf_value_expansion");
 	add_optional_topic("pgf_value_hessian", 100);
 
+	// Newton-Raphson tracking controller
+	add_optional_topic("nrt_status");
+
 	// SYS_HITL: default ground truth logging for simulation
 	int32_t sys_hitl = 0;
 	param_get(param_find("SYS_HITL"), &sys_hitl);

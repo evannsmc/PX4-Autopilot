@@ -180,3 +180,21 @@ TEST(NrtTest, LimiterMatchesPython)
 		}
 	}
 }
+
+TEST(NrtTest, ObserverFindsWrongMass)
+{
+	const Params par = params(false);
+	State x{};
+	x.q = matrix::Quatf(matrix::Eulerf(.2f, -.1f, 1.f));
+	const float thrust = 25.f;
+	const matrix::Vector3f push(1.f, -.5f, .7f);
+	DisturbanceObserver observer;
+	observer.reset(x.v);
+
+	for (int i = 0; i < 800; i++) {     // 2 s at 400 Hz
+		observer.update(par, x, thrust, 6.f, .0025f);
+		x.v += (matrix::Vector3f(0.f, 0.f, par.gravity) + x.q.rotateVector(matrix::Vector3f(0.f, 0.f, -thrust / par.mass)) + push) * .0025f;
+	}
+
+	EXPECT_LT((observer.disturbance() - push).norm(), .01f);
+}
