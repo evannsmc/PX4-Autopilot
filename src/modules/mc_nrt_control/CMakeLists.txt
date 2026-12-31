@@ -44,3 +44,5 @@ px4_add_module(
 		pgf
 		px4_work_queue
 )
+
+px4_add_unit_gtest(SRC TrajectoryTest.cpp)

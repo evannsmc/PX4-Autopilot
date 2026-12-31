@@ -230,11 +230,31 @@ PARAM_DEFINE_FLOAT(NRT_THR_B, 0.0f);
 PARAM_DEFINE_FLOAT(NRT_THR_C, 0.0f);
 
 /**
+ * Seed of the emulated link
+ *
+ * Flights with the same seed see the same delays and losses.
+ *
+ * @min 0
+ * @group NRT Control
+ */
+PARAM_DEFINE_INT32(NRT_SEED, 0);
+
+/**
  * Reference
  *
  * @value 0 Hover
  * @value 1 Circle
  * @value 2 Figure eight
+ * @value 10 Circle A (TCST)
+ * @value 11 Circle B (TCST)
+ * @value 12 Lemniscate A (TCST)
+ * @value 13 Lemniscate B (TCST)
+ * @value 14 Lemniscate C (TCST)
+ * @value 15 Helix A (TCST)
+ * @value 16 Helix B (TCST)
+ * @value 17 Circle C (TCST)
+ * @value 18 Sawtooth (TCST)
+ * @value 19 Triangle (TCST)
  *
  * @group NRT Control
  */

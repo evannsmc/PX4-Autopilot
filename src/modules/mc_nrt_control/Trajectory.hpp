@@ -34,21 +34,115 @@
 /**
  * @file Trajectory.hpp
  *
- * References that need no companion computer. Offsets from the position at which the controller took over, the same
- * paths as in sim/stories.py of the NRT+ project. The time eases in, so that every path starts at rest.
+ * References that need no companion computer, as offsets from the position and yaw at which the controller took over.
+ *
+ * The first three are the paths of sim/stories.py of the NRT+ project, whose time eases in. The ten from CircleA on are
+ * those of the TCST paper on NRT, as quad_trajectories flies them for the baselines in ROS 2: the same shape, the same
+ * clock and the same smooth entry of 3 s from the hover position (checked in TrajectoryTest.cpp). The one difference is
+ * the height of the helix. It climbs from the hover position here, and starts one metre below it there.
  */
 
 #pragma once
 
 #include <math.h>
+#include <mathlib/mathlib.h>
 #include <lib/nrt/Nrt.hpp>
 
 namespace nrt
 {
 
-enum class Path : int32_t { Hover = 0, Circle = 1, FigureEight = 2 };
+enum class Path : int32_t {
+	Hover = 0, Circle = 1, FigureEight = 2,
+	CircleA = 10, CircleB = 11, LemniscateA = 12, LemniscateB = 13, LemniscateC = 14,
+	HelixA = 15, HelixB = 16, CircleC = 17, Sawtooth = 18, Triangle = 19
+};
 
-static constexpr float EASE_IN = 3.f;   ///< [s] until full speed
+static constexpr float EASE_IN = 3.f;   ///< [s] until full speed, or until the vehicle is on the path
+
+/** Point of a closed polygon, s in corners */
+template<int N>
+inline void polygon(const float(&corners)[N][2], float s, float &x, float &y)
+{
+	s = fmodf(s, N);
+	const int i = math::constrain(static_cast<int>(s), 0, N - 1);
+	const int j = (i + 1) % N;
+	x = corners[i][0] + (corners[j][0] - corners[i][0]) * (s - i);
+	y = corners[i][1] + (corners[j][1] - corners[i][1]) * (s - i);
+}
+
+/** The paths of the TCST paper around the hover position, without the entry. The yaw does not speed up with the path. */
+inline Vector4f tcst_path(Path path, float speed, float t)
+{
+	static constexpr float TWO_PI = 6.28318530718f;
+	const float s = speed * t;
+	const float w = TWO_PI / 13.f * s;
+	Vector4f out;
+	out.setZero();
+
+	switch (path) {
+	case Path::CircleC:
+		out(3) = TWO_PI / 20.f * t;
+
+	// FALLTHROUGH
+	case Path::CircleA:
+		out(0) = .6f * cosf(w);
+		out(1) = .6f * sinf(w);
+		break;
+
+	case Path::CircleB:
+		out(0) = .35f * cosf(w);
+		out(2) = -.35f * sinf(w);
+		break;
+
+	case Path::LemniscateA:
+		out(0) = .35f * sinf(2.f * w);
+		out(1) = .35f * sinf(w);
+		break;
+
+	case Path::LemniscateB:
+		out(1) = .35f * sinf(w);
+		out(2) = -.35f * sinf(2.f * w);
+		break;
+
+	case Path::LemniscateC:
+		out(1) = .35f * sinf(2.f * w);
+		out(2) = -.35f * sinf(w);
+		break;
+
+	case Path::HelixB:
+		out(3) = TWO_PI / 35.f * t;
+
+	// FALLTHROUGH
+	case Path::HelixA: {
+			const float c = fmodf(s, 50.f) / 25.f;
+			const float progress = c <= 1.f ? c : 2.f - c;      // up, then the same way down
+			out(0) = .6f * cosf(3.f * TWO_PI * progress);
+			out(1) = .6f * sinf(3.f * TWO_PI * progress);
+			out(2) = -progress;
+			break;
+		}
+
+	case Path::Sawtooth: {
+			static constexpr float P[11][2] = {{0.f, 0.f}, {0.f, .4f}, {.4f, -.4f}, {.4f, .4f}, {.4f, -.4f}, {0.f, .4f},
+				{0.f, -.4f}, {-.4f, .4f}, {-.4f, -.4f}, {-.4f, .4f}, {0.f, -.4f}
+			};
+			polygon(P, s * 11.f / 120.f, out(0), out(1));
+			break;
+		}
+
+	case Path::Triangle: {
+			static constexpr float H = .34641016f;              // half the height, side 0.8 m
+			static constexpr float P[3][2] = {{0.f, H}, {.4f, -H}, {-.4f, -H}};
+			polygon(P, s / 20.f, out(0), out(1));
+			break;
+		}
+
+	default:
+		break;
+	}
+
+	return out;
+}
 
 /** Offset [position NED, yaw] at time t after the start. Before the start: the start. */
 inline Vector4f trajectory(Path path, float speed, float t)
@@ -57,6 +151,12 @@ inline Vector4f trajectory(Path path, float speed, float t)
 	out.setZero();
 
 	if (t <= 0.f) { return out; }
+
+	if (path >= Path::CircleA) {
+		const float s = math::min(t / EASE_IN, 1.f);
+		const float weight = s * s * s * s * s * (126.f + s * (-420.f + s * (540.f + s * (-315.f + s * 70.f))));
+		return tcst_path(path, speed, t) * weight;
+	}
 
 	const float s = speed * (t < EASE_IN ? t * t / (2.f * EASE_IN) : t - EASE_IN / 2.f);
 

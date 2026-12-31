@@ -190,6 +190,7 @@ private:
 		(ParamFloat<px4::params::NRT_THR_A>) _param_nrt_thr_a,
 		(ParamFloat<px4::params::NRT_THR_B>) _param_nrt_thr_b,
 		(ParamFloat<px4::params::NRT_THR_C>) _param_nrt_thr_c,
+		(ParamInt<px4::params::NRT_SEED>) _param_nrt_seed,
 		(ParamInt<px4::params::NRT_PATH>) _param_nrt_path,
 		(ParamFloat<px4::params::NRT_SPEED>) _param_nrt_speed,
 		(ParamBool<px4::params::NRT_SIM_HB>) _param_nrt_sim_hb,

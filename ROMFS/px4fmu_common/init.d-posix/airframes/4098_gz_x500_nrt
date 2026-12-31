@@ -20,6 +20,10 @@ param set-default NRT_IYY 0.022753
 param set-default NRT_IZZ 0.043929
 param set-default NRT_KM 0.016
 
+# The GPS of Gazebo has no delay. With the stock 110 ms the estimated position runs ahead of the estimated
+# velocity (by about 0.1 s times the acceleration), and the predictor uses both. PX4 does the same for SIH.
+param set-default EKF2_GPS_DELAY 0
+
 # No ground station and no ESC telemetry in the headless simulation
 param set-default NAV_DLL_ACT 0
 param set-default COM_ARM_CHK_ESCS 0

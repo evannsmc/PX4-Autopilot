@@ -130,6 +130,7 @@ void MulticopterNrtControl::engage(const nrt::State &x, hrt_abstime now)
 	_origin(3) = matrix::Eulerf(x.q).psi();
 	_start = now;
 	_next_sample = now;
+	_seed = 1u + static_cast<uint32_t>(_param_nrt_seed.get()) * 7919u;
 	_have_update = false;
 	_direction.setZero();
 	_u.setZero();
@@ -169,7 +170,7 @@ Vector4f MulticopterNrtControl::target(hrt_abstime now) const
 
 float MulticopterNrtControl::random()
 {
-	_seed = _seed * 1664525u + 1013904223u;     // the same sequence in every flight
+	_seed = _seed * 1664525u + 1013904223u;     // repeatable, see NRT_SEED
 	return (_seed >> 8) / 16777216.f;
 }
 
