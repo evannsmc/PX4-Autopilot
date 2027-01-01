@@ -381,6 +381,65 @@ TEST(NrtTest, TorqueModelIsALagOfTheRates)
 	EXPECT_NEAR(lin.y(3), matrix::Euler<double>(q).psi(), 1e-3);
 }
 
+TEST(NrtTest, YawMayHaveItsOwnLag)
+{
+	// The same with the yaw rate five times slower, for NRT_LAG_Y. The derivatives are checked by differences
+	const float lag = .071f, lag_yaw = .35f, T = .25f;
+	nrt::Params model{};
+	model.mass = 2.f;
+	model.damping = 1.f / lag;
+	model.damping_yaw = 1.f / lag_yaw;
+	nrt::State x{};
+	x.v = matrix::Vector3f(1.f, -2.f, .5f);
+	x.q = matrix::Quatf(matrix::Eulerf(.3f, -.5f, .8f));
+	x.w = matrix::Vector3f(1.5f, -1.f, .7f);
+	const matrix::Vector3f command(-2.f, 1.f, .4f);
+	const float u_[4] = {22.f, command(0) / lag, command(1) / lag, command(2) / lag_yaw};
+	const Vector4f u(u_);
+	nrt::Linearization lin;
+	ASSERT_TRUE(nrt::linearize(nrt::Input::Torques, model, x, u, T, 20, lin));
+
+	matrix::Vector3<double> p, v(1., -2., .5), w(1.5, -1., .7);
+	const matrix::Vector3<double> wc(-2., 1., .4);
+	matrix::Quaternion<double> q(matrix::Euler<double>(.3, -.5, .8));
+	const int n = 5000;
+	const matrix::Vector3<double> lags(.071, .071, .35);
+	const auto after = [&](const matrix::Vector3<double> &rate, double s) {
+		matrix::Vector3<double> out;
+
+		for (int i = 0; i < 3; i++) { out(i) = wc(i) + (rate(i) - wc(i)) * exp(-s / lags(i)); }
+
+		return out;
+	};
+	const double h = .25 / n;
+
+	for (int k = 0; k < n; k++) {
+		const matrix::Vector3<double> mid = after(w, h / 2);
+		const matrix::Quaternion<double> half = q * matrix::Quaternion<double>(matrix::AxisAngle<double>(mid * (h / 2)));
+		const matrix::Vector3<double> a = matrix::Vector3<double>(0., 0., model.gravity) + half.rotateVector(matrix::Vector3<double>(0., 0., -11.));
+		p += v * h + a * (h * h / 2);
+		v += a * h;
+		q = q * matrix::Quaternion<double>(matrix::AxisAngle<double>(mid * h));
+		w = after(w, h);
+	}
+
+	for (int i = 0; i < 3; i++) { EXPECT_NEAR(lin.y(i), p(i), 1e-4); }
+
+	EXPECT_NEAR(lin.y(3), matrix::Euler<double>(q).psi(), 1e-3);
+
+	for (int j = 0; j < 4; j++) {
+		const float d = j == 0 ? .05f : .2f;
+		Vector4f more = u, less = u;
+		more(j) += d;
+		less(j) -= d;
+		nrt::Linearization a, b;
+		ASSERT_TRUE(nrt::linearize(nrt::Input::Torques, model, x, more, T, 20, a));
+		ASSERT_TRUE(nrt::linearize(nrt::Input::Torques, model, x, less, T, 20, b));
+
+		for (int i = 0; i < 4; i++) { EXPECT_NEAR(lin.gu(i, j), (a.y(i) - b.y(i)) / (2.f * d), 2e-4f) << i << ' ' << j; }
+	}
+}
+
 TEST(NrtTest, YawFlipIsRejected)
 {
 	State x{};

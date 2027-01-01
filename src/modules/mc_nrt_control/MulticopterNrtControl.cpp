@@ -81,16 +81,19 @@ void MulticopterNrtControl::updateParameters()
 	if (!_engaged) {
 		_input = _param_nrt_input.get() == 1 ? nrt::Input::Torques : nrt::Input::BodyRates;
 		_lag = rotors() ? 0.f : _param_nrt_lag.get();
+		_lag_yaw = _param_nrt_lag_y.get() > 0.f ? _param_nrt_lag_y.get() : _lag;
 	}
 
 	if (_lag > 0.f) {
 		// w' = (w_command - w) / lag is the model with torques, for a unit inertia, the damping 1 / lag and the torque w_command / lag
 		_model.inertia = Vector3f(1.f, 1.f, 1.f);
 		_model.damping = 1.f / _lag;
+		_model.damping_yaw = 1.f / _lag_yaw;
 
 	} else {
 		_model.inertia = Vector3f(_param_nrt_ixx.get(), _param_nrt_iyy.get(), _param_nrt_izz.get());
 		_model.damping = _param_nrt_damp.get();
+		_model.damping_yaw = 0.f;
 	}
 
 	_alpha(0) = rotors() ? _param_nrt_alpha.get() : _param_nrt_alpha_f.get();
@@ -107,9 +110,9 @@ void MulticopterNrtControl::updateParameters()
 
 	if (rotors()) { for (int i = 0; i < 3; i++) { unit[1 + i] = _model.inertia(i); } }
 
-	for (int i = 0; i < 4; i++) { for (int j = 0; j < 4; j++) { _full(i, j) = entries[4 * i + j] * unit[i] / unit[j]; } }
+	if (_lag > 0.f) { for (int i = 0; i < 3; i++) { unit[1 + i] = 1.f / lagOf(i); } }
 
-	if (_lag > 0.f) { for (int i = 1; i < 4; i++) { _full(i, 0) /= _lag; _full(0, i) *= _lag; } }
+	for (int i = 0; i < 4; i++) { for (int j = 0; j < 4; j++) { _full(i, j) = entries[4 * i + j] * unit[i] / unit[j]; } }
 
 	const float x[4] = {_param_ca_rotor0_px.get(), _param_ca_rotor1_px.get(), _param_ca_rotor2_px.get(), _param_ca_rotor3_px.get()};
 	const float y[4] = {_param_ca_rotor0_py.get(), _param_ca_rotor1_py.get(), _param_ca_rotor2_py.get(), _param_ca_rotor3_py.get()};
@@ -274,7 +277,7 @@ Vector4f MulticopterNrtControl::damping(const Vector3f &w) const
 	Vector4f out;
 	out.setZero();
 
-	if (rotors()) { for (int i = 0; i < 3; i++) { out(1 + i) = _model.damping * _model.inertia(i) * w(i); } }
+	if (rotors()) { for (int i = 0; i < 3; i++) { out(1 + i) = _model.dampingOf(i) * _model.inertia(i) * w(i); } }
 
 	return out;
 }
@@ -292,9 +295,10 @@ Vector4f MulticopterNrtControl::limit(const Vector4f &u, const Vector3f &w)
 	Vector4f out;
 	out(0) = math::constrain(u(0), _param_nrt_fmin.get(), _param_nrt_fmax.get());
 
-	const float largest = _param_nrt_wmax.get() / (_lag > 0.f ? _lag : 1.f);
-
-	for (int i = 1; i < 4; i++) { out(i) = math::constrain(u(i), -largest, largest); }
+	for (int i = 1; i < 4; i++) {
+		const float largest = _param_nrt_wmax.get() / (_lag > 0.f ? lagOf(i - 1) : 1.f);
+		out(i) = math::constrain(u(i), -largest, largest);
+	}
 
 	for (int i = 0; i < 4; i++) {
 		if (fabsf(out(i) - u(i)) > 0.f) { _flags |= nrt_status_s::FLAG_LIMITED; }
@@ -308,7 +312,7 @@ Vector4f MulticopterNrtControl::command(const Vector4f &u, const Vector3f &w)
 	if (!rotors()) {
 		Vector4f out = u;
 
-		if (_lag > 0.f) { for (int i = 1; i < 4; i++) { out(i) *= _lag; } }
+		if (_lag > 0.f) { for (int i = 1; i < 4; i++) { out(i) *= lagOf(i - 1); } }
 
 		return out;
 	}
@@ -452,7 +456,7 @@ void MulticopterNrtControl::Run()
 		_u(3) = 0.f;
 
 		if (model() == nrt::Input::Torques) {     // torques that lead to these rates against the damping
-			for (int i = 0; i < 3; i++) { _u(1 + i) *= _model.damping * _model.inertia(i); }
+			for (int i = 0; i < 3; i++) { _u(1 + i) *= _model.dampingOf(i) * _model.inertia(i); }
 		}
 
 		_u = limit(_u, x.w);

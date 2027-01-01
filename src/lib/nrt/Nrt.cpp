@@ -73,6 +73,7 @@ inline void rates(const Params &par, const float c[3], const float torque_acc[3]
 {
 	const float q0 = s.q[0], q1 = s.q[1], q2 = s.q[2], q3 = s.q[3];
 	const float wx = s.w[0], wy = s.w[1], wz = s.w[2];
+	const float damping_yaw = par.dampingOf(2);
 
 	k.x.q[0] = .5f * (-q1 * wx - q2 * wy - q3 * wz);
 	k.x.q[1] = .5f * (q0 * wx + q2 * wz - q3 * wy);
@@ -88,7 +89,7 @@ inline void rates(const Params &par, const float c[3], const float torque_acc[3]
 	if (TORQUES) {
 		k.x.w[0] = torque_acc[0] - c[0] * wy * wz - par.damping * wx;
 		k.x.w[1] = torque_acc[1] - c[1] * wz * wx - par.damping * wy;
-		k.x.w[2] = torque_acc[2] - c[2] * wx * wy - par.damping * wz;
+		k.x.w[2] = torque_acc[2] - c[2] * wx * wy - damping_yaw * wz;
 	}
 
 	for (int j = 0; j < N; j++) {
@@ -106,7 +107,7 @@ inline void rates(const Params &par, const float c[3], const float torque_acc[3]
 		if (TORQUES) {
 			k.x.dw[j][0] = -c[0] * (e[1] * wz + wy * e[2]) - par.damping * e[0];
 			k.x.dw[j][1] = -c[1] * (e[2] * wx + wz * e[0]) - par.damping * e[1];
-			k.x.dw[j][2] = -c[2] * (e[0] * wy + wx * e[1]) - par.damping * e[2];
+			k.x.dw[j][2] = -c[2] * (e[0] * wy + wx * e[1]) - damping_yaw * e[2];
 
 			if (j < 3) { k.x.dw[j][j] += inv_inertia[j]; }
 		}
@@ -427,10 +428,17 @@ static Vector3f predictedRotation(Input input, const Params &par, const State &x
 
 	if (input == Input::BodyRates) { return in * T; }
 
-	const float d = par.damping * T;
-	const float from_rate = d > 1e-2f ? -expm1f(-d) / par.damping : T;
-	const float from_torque = d > 1e-2f ? (T - from_rate) / par.damping : .5f * T * T;
-	return x.w * from_rate + in.edivide(par.inertia) * from_torque;
+	Vector3f out;
+
+	for (int i = 0; i < 3; i++) {
+		const float damping = par.dampingOf(i);
+		const float d = damping * T;
+		const float from_rate = d > 1e-2f ? -expm1f(-d) / damping : T;
+		const float from_torque = d > 1e-2f ? (T - from_rate) / damping : .5f * T * T;
+		out(i) = x.w(i) * from_rate + in(i) / par.inertia(i) * from_torque;
+	}
+
+	return out;
 }
 
 float distance2(Input input, const Params &par, const Linearization &lin, const State &x, const Vector4f &u)

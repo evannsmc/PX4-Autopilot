@@ -156,6 +156,8 @@ private:
 	nrt::Vector4f _alpha;
 	matrix::SquareMatrix<float, 4> _full;   ///< full matrix of speedups, see NRT_FULL
 	float _lag{0.f};                        ///< NRT_LAG, kept while engaged
+	float _lag_yaw{0.f};                    ///< NRT_LAG_Y or, if that is 0, NRT_LAG
+	float lagOf(int axis) const { return axis == 2 ? _lag_yaw : _lag; }
 	nrt::DisturbanceObserver _observer;
 
 	static constexpr int LINK_SIZE = 8;     ///< updates under way at most
@@ -204,6 +206,7 @@ private:
 		(ParamFloat<px4::params::NRT_THR_B>) _param_nrt_thr_b,
 		(ParamFloat<px4::params::NRT_THR_C>) _param_nrt_thr_c,
 		(ParamFloat<px4::params::NRT_LAG>) _param_nrt_lag,
+		(ParamFloat<px4::params::NRT_LAG_Y>) _param_nrt_lag_y,
 		(ParamBool<px4::params::NRT_FULL>) _param_nrt_full,
 		(ParamFloat<px4::params::NRT_A00>) _param_nrt_a00,
 		(ParamFloat<px4::params::NRT_A01>) _param_nrt_a01,

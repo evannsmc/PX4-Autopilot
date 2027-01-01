@@ -403,6 +403,20 @@ PARAM_DEFINE_FLOAT(NRT_UMAX, 8.5f);
 PARAM_DEFINE_FLOAT(NRT_LAG, 0.0f);
 
 /**
+ * Lag of the yaw rate, if it differs from NRT_LAG
+ *
+ * The yaw rate loop of a multicopter is often much slower than those of roll and pitch. Used only with NRT_LAG above 0.
+ * 0: the same as NRT_LAG. Changing it in flight has no effect.
+ *
+ * @unit s
+ * @min 0
+ * @max 2
+ * @decimal 3
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_LAG_Y, 0.0f);
+
+/**
  * Use the full matrix of speedups NRT_A00 to NRT_A33
  *
  * 0: NRT_ALPHA and NRT_ALPHA_F. The entries are for the thrust [N] and the commanded rates [rad/s], or the angular

@@ -70,6 +70,9 @@ struct Params {
 	float gravity{9.81f};                     ///< [m/s^2]
 	matrix::Vector3f inertia{1.f, 1.f, 1.f};  ///< [kg m^2]
 	float damping{0.f};                       ///< [1/s] the vehicle subtracts the torque damping * J * w, Torques only
+	float damping_yaw{0.f};                   ///< [1/s] the same for the third axis. 0: equal to damping
+
+	float dampingOf(int axis) const { return axis == 2 && damping_yaw > 0.f ? damping_yaw : damping; }
 };
 
 /** Prediction and its derivatives at the state and input of one update. Everything NRT+ needs until the next one. */
