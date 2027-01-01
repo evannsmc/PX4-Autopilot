@@ -53,7 +53,7 @@ param set-default PGF_THR_B 2.179888
 param set-default PGF_THR_C 0.192343
 param set-default PGF_UMAX 8.5486
 
-param set-default PGF_R 0.0005
+param set-default PGF_R 0.0002
 param set-default PGF_ALPHA_C 20.0
 param set-default PGF_WPROX 0.0
 param set-default PGF_TOUT 100.0
