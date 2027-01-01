@@ -387,3 +387,204 @@ PARAM_DEFINE_FLOAT(NRT_UMIN, 0.3f);
  * @group NRT Control
  */
 PARAM_DEFINE_FLOAT(NRT_UMAX, 8.5f);
+
+/**
+ * Lag of the body rates that the prediction accounts for
+ *
+ * Time constant of the closed rate loop including its delay, for NRT_INPUT 0. 0: the prediction takes the commanded rates
+ * for the real ones, as published. Changing it in flight has no effect.
+ *
+ * @unit s
+ * @min 0
+ * @max 0.5
+ * @decimal 3
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_LAG, 0.0f);
+
+/**
+ * Use the full matrix of speedups NRT_A00 to NRT_A33
+ *
+ * 0: NRT_ALPHA and NRT_ALPHA_F. The entries are for the thrust [N] and the commanded rates [rad/s], or the angular
+ * accelerations [rad/s^2] with NRT_INPUT 1.
+ *
+ * @boolean
+ * @group NRT Control
+ */
+PARAM_DEFINE_INT32(NRT_FULL, 0);
+
+/**
+ * Speedup of input 0 from direction 0, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A00, 0.0f);
+
+/**
+ * Speedup of input 0 from direction 1, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A01, 0.0f);
+
+/**
+ * Speedup of input 0 from direction 2, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A02, 0.0f);
+
+/**
+ * Speedup of input 0 from direction 3, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A03, 0.0f);
+
+/**
+ * Speedup of input 1 from direction 0, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A10, 0.0f);
+
+/**
+ * Speedup of input 1 from direction 1, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A11, 0.0f);
+
+/**
+ * Speedup of input 1 from direction 2, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A12, 0.0f);
+
+/**
+ * Speedup of input 1 from direction 3, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A13, 0.0f);
+
+/**
+ * Speedup of input 2 from direction 0, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A20, 0.0f);
+
+/**
+ * Speedup of input 2 from direction 1, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A21, 0.0f);
+
+/**
+ * Speedup of input 2 from direction 2, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A22, 0.0f);
+
+/**
+ * Speedup of input 2 from direction 3, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A23, 0.0f);
+
+/**
+ * Speedup of input 3 from direction 0, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A30, 0.0f);
+
+/**
+ * Speedup of input 3 from direction 1, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A31, 0.0f);
+
+/**
+ * Speedup of input 3 from direction 2, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A32, 0.0f);
+
+/**
+ * Speedup of input 3 from direction 3, see NRT_FULL
+ *
+ * @unit 1/s
+ * @min -2000
+ * @max 2000
+ * @decimal 2
+ * @group NRT Control
+ */
+PARAM_DEFINE_FLOAT(NRT_A33, 0.0f);

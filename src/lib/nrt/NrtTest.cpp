@@ -316,6 +316,71 @@ TEST(NrtTest, StepNeverOvershoots)
 	}
 }
 
+TEST(NrtTest, FullMatrixStep)
+{
+	const float u_[4] = {20.f, .1f, -.2f, .3f};
+	const Vector4f u(u_);
+	const float d_[4] = {1.f, -.5f, .25f, 2.f};
+	const Vector4f d(d_);
+	matrix::SquareMatrix<float, 4> diagonal;
+	const float alpha_[4] = {400.f, 100.f, 30.f, 2.f};
+	const Vector4f alpha(alpha_);
+
+	for (int i = 0; i < 4; i++) { diagonal(i, i) = alpha(i); }
+
+	for (float dt : {.0005f, .004f, .05f}) {
+		EXPECT_LT(Vector4f(nrt::step(u, d, diagonal, dt) - nrt::step(u, d, alpha, dt)).norm(), 2e-4f);
+	}
+
+	// A decaying rotation of inputs 0 and 2, whose solution is known
+	matrix::SquareMatrix<float, 4> A = diagonal;
+	A(0, 0) = A(2, 2) = 50.f;
+	A(0, 2) = 120.f;
+	A(2, 0) = -120.f;
+	const float dt = .01f, c = expf(-.5f) * cosf(1.2f), s = expf(-.5f) * sinf(1.2f);
+	const Vector4f out = nrt::step(u, d, A, dt);
+	EXPECT_NEAR(out(0), u(0) + d(0) - (c * d(0) - s * d(2)), 1e-4f);
+	EXPECT_NEAR(out(2), u(2) + d(2) - (s * d(0) + c * d(2)), 1e-4f);
+}
+
+TEST(NrtTest, TorqueModelIsALagOfTheRates)
+{
+	// Body rates that follow a command with a lag, integrated here in small steps, against the model that NRT_LAG uses
+	const float lag = .071f, T = .25f;
+	nrt::Params model{};
+	model.mass = 2.f;
+	model.damping = 1.f / lag;
+	nrt::State x{};
+	x.v = matrix::Vector3f(1.f, -2.f, .5f);
+	x.q = matrix::Quatf(matrix::Eulerf(.3f, -.5f, .8f));
+	x.w = matrix::Vector3f(1.5f, -1.f, .7f);
+	const matrix::Vector3f command(-2.f, 1.f, .4f);
+	const float u_[4] = {22.f, command(0) / lag, command(1) / lag, command(2) / lag};
+	const Vector4f u(u_);
+	nrt::Linearization lin;
+	ASSERT_TRUE(nrt::linearize(nrt::Input::Torques, model, x, u, T, 20, lin));
+
+	matrix::Vector3<double> p, v(1., -2., .5), w(1.5, -1., .7);
+	const matrix::Vector3<double> wc(-2., 1., .4);
+	matrix::Quaternion<double> q(matrix::Euler<double>(.3, -.5, .8));
+	const int n = 5000;
+	const double h = .25 / n;
+
+	for (int k = 0; k < n; k++) {
+		const matrix::Vector3<double> mid = wc + (w - wc) * exp(-h / 2 / .071);
+		const matrix::Quaternion<double> half = q * matrix::Quaternion<double>(matrix::AxisAngle<double>(mid * (h / 2)));
+		const matrix::Vector3<double> a = matrix::Vector3<double>(0., 0., model.gravity) + half.rotateVector(matrix::Vector3<double>(0., 0., -11.));
+		p += v * h + a * (h * h / 2);
+		v += a * h;
+		q = q * matrix::Quaternion<double>(matrix::AxisAngle<double>(mid * h));
+		w = wc + (w - wc) * exp(-h / .071);
+	}
+
+	for (int i = 0; i < 3; i++) { EXPECT_NEAR(lin.y(i), p(i), 1e-4); }
+
+	EXPECT_NEAR(lin.y(3), matrix::Euler<double>(q).psi(), 1e-3);
+}
+
 TEST(NrtTest, YawFlipIsRejected)
 {
 	State x{};

@@ -129,6 +129,9 @@ private:
 	/** What is commanded for u: u itself, or for the rotors u with the damping. */
 	nrt::Vector4f command(const nrt::Vector4f &u, const matrix::Vector3f &w);
 
+	/** Model of the prediction. Body rates with a known lag use the one with torques, see updateParameters(). */
+	nrt::Input model() const { return _lag > 0.f ? nrt::Input::Torques : _input; }
+
 	float motorCommand(float thrust) const;
 	void publishStatus(const nrt::State &x, hrt_abstime now);
 	float random();
@@ -151,6 +154,8 @@ private:
 	nrt::Mixer _mixer;
 	bool _mixer_ok{false};
 	nrt::Vector4f _alpha;
+	matrix::SquareMatrix<float, 4> _full;   ///< full matrix of speedups, see NRT_FULL
+	float _lag{0.f};                        ///< NRT_LAG, kept while engaged
 	nrt::DisturbanceObserver _observer;
 
 	static constexpr int LINK_SIZE = 8;     ///< updates under way at most
@@ -198,6 +203,24 @@ private:
 		(ParamFloat<px4::params::NRT_THR_A>) _param_nrt_thr_a,
 		(ParamFloat<px4::params::NRT_THR_B>) _param_nrt_thr_b,
 		(ParamFloat<px4::params::NRT_THR_C>) _param_nrt_thr_c,
+		(ParamFloat<px4::params::NRT_LAG>) _param_nrt_lag,
+		(ParamBool<px4::params::NRT_FULL>) _param_nrt_full,
+		(ParamFloat<px4::params::NRT_A00>) _param_nrt_a00,
+		(ParamFloat<px4::params::NRT_A01>) _param_nrt_a01,
+		(ParamFloat<px4::params::NRT_A02>) _param_nrt_a02,
+		(ParamFloat<px4::params::NRT_A03>) _param_nrt_a03,
+		(ParamFloat<px4::params::NRT_A10>) _param_nrt_a10,
+		(ParamFloat<px4::params::NRT_A11>) _param_nrt_a11,
+		(ParamFloat<px4::params::NRT_A12>) _param_nrt_a12,
+		(ParamFloat<px4::params::NRT_A13>) _param_nrt_a13,
+		(ParamFloat<px4::params::NRT_A20>) _param_nrt_a20,
+		(ParamFloat<px4::params::NRT_A21>) _param_nrt_a21,
+		(ParamFloat<px4::params::NRT_A22>) _param_nrt_a22,
+		(ParamFloat<px4::params::NRT_A23>) _param_nrt_a23,
+		(ParamFloat<px4::params::NRT_A30>) _param_nrt_a30,
+		(ParamFloat<px4::params::NRT_A31>) _param_nrt_a31,
+		(ParamFloat<px4::params::NRT_A32>) _param_nrt_a32,
+		(ParamFloat<px4::params::NRT_A33>) _param_nrt_a33,
 		(ParamInt<px4::params::NRT_SEED>) _param_nrt_seed,
 		(ParamInt<px4::params::NRT_PATH>) _param_nrt_path,
 		(ParamFloat<px4::params::NRT_SPEED>) _param_nrt_speed,

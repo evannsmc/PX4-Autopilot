@@ -128,6 +128,9 @@ float distance2(Input input, const Params &params, const Linearization &lin, con
 /** Exact solution of the flow over dt for a frozen target. Does not overshoot for any dt. */
 Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alpha, float dt);
 
+/** The same for a full matrix of speedups, udot = A (G_u^-1 e). */
+Vector4f step(const Vector4f &u, const Vector4f &direction, const matrix::SquareMatrix<float, 4> &alpha, float dt);
+
 /**
  * Observer for a constant acceleration disturbance: a wrong mass, wind or a push. Both poles at -bandwidth.
  * The predicted position shifts by T^2/2 times the estimate, see newton().

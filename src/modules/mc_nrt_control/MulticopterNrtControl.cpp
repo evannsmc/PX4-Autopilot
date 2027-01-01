@@ -77,13 +77,39 @@ void MulticopterNrtControl::updateParameters()
 {
 	updateParams();
 	_model.mass = _param_nrt_mass.get();
-	_model.inertia = Vector3f(_param_nrt_ixx.get(), _param_nrt_iyy.get(), _param_nrt_izz.get());
-	_model.damping = _param_nrt_damp.get();
 
-	if (!_engaged) { _input = _param_nrt_input.get() == 1 ? nrt::Input::Torques : nrt::Input::BodyRates; }
+	if (!_engaged) {
+		_input = _param_nrt_input.get() == 1 ? nrt::Input::Torques : nrt::Input::BodyRates;
+		_lag = rotors() ? 0.f : _param_nrt_lag.get();
+	}
+
+	if (_lag > 0.f) {
+		// w' = (w_command - w) / lag is the model with torques, for a unit inertia, the damping 1 / lag and the torque w_command / lag
+		_model.inertia = Vector3f(1.f, 1.f, 1.f);
+		_model.damping = 1.f / _lag;
+
+	} else {
+		_model.inertia = Vector3f(_param_nrt_ixx.get(), _param_nrt_iyy.get(), _param_nrt_izz.get());
+		_model.damping = _param_nrt_damp.get();
+	}
 
 	_alpha(0) = rotors() ? _param_nrt_alpha.get() : _param_nrt_alpha_f.get();
 	_alpha(1) = _alpha(2) = _alpha(3) = _param_nrt_alpha.get();
+
+	// Given for thrust [N] and commanded rates [rad/s] or angular accelerations [rad/s^2], used in the units of _u
+	const float entries[16] = {
+		_param_nrt_a00.get(), _param_nrt_a01.get(), _param_nrt_a02.get(), _param_nrt_a03.get(),
+		_param_nrt_a10.get(), _param_nrt_a11.get(), _param_nrt_a12.get(), _param_nrt_a13.get(),
+		_param_nrt_a20.get(), _param_nrt_a21.get(), _param_nrt_a22.get(), _param_nrt_a23.get(),
+		_param_nrt_a30.get(), _param_nrt_a31.get(), _param_nrt_a32.get(), _param_nrt_a33.get()
+	};
+	float unit[4] = {1.f, 1.f, 1.f, 1.f};
+
+	if (rotors()) { for (int i = 0; i < 3; i++) { unit[1 + i] = _model.inertia(i); } }
+
+	for (int i = 0; i < 4; i++) { for (int j = 0; j < 4; j++) { _full(i, j) = entries[4 * i + j] * unit[i] / unit[j]; } }
+
+	if (_lag > 0.f) { for (int i = 1; i < 4; i++) { _full(i, 0) /= _lag; _full(0, i) *= _lag; } }
 
 	const float x[4] = {_param_ca_rotor0_px.get(), _param_ca_rotor1_px.get(), _param_ca_rotor2_px.get(), _param_ca_rotor3_px.get()};
 	const float y[4] = {_param_ca_rotor0_py.get(), _param_ca_rotor1_py.get(), _param_ca_rotor2_py.get(), _param_ca_rotor3_py.get()};
@@ -144,12 +170,12 @@ void MulticopterNrtControl::engage(const nrt::State &x, hrt_abstime now)
 		// The hover, whose prediction is exact for ever, with the yaw of the start or, for a gain that turns with the vehicle, at zero yaw
 		nrt::State hover{};
 		hover.q = matrix::Quatf(matrix::Eulerf(0.f, 0.f, _param_nrt_mode.get() == TurningGain ? 0.f : _origin(3)));
-		_have_update = (bodyFrame() ? nrt::linearizeInBodyFrame : nrt::linearize)(_input, _model, hover, _u, _param_nrt_t.get(), _param_nrt_steps.get(),
+		_have_update = (bodyFrame() ? nrt::linearizeInBodyFrame : nrt::linearize)(model(), _model, hover, _u, _param_nrt_t.get(), _param_nrt_steps.get(),
 					      _update.lin);
 		_update.sampled = now;
 	}
 
-	if (nearest()) { nrt::linearize(_input, _model, nrt::State{}, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _hover); }
+	if (nearest()) { nrt::linearize(model(), _model, nrt::State{}, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _hover); }
 }
 
 Vector4f MulticopterNrtControl::reference(hrt_abstime now, float ahead) const
@@ -186,7 +212,7 @@ void MulticopterNrtControl::sample(const nrt::State &x, hrt_abstime now)
 	if (_next_sample <= now) { _next_sample = now + 1; }     // a rate above that of the gyro, or a pause
 
 	perf_begin(_update_perf);
-	const bool ok = (bodyFrame() ? nrt::linearizeInBodyFrame : nrt::linearize)(_input, _model, x, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _new.lin);
+	const bool ok = (bodyFrame() ? nrt::linearizeInBodyFrame : nrt::linearize)(model(), _model, x, _u, _param_nrt_t.get(), _param_nrt_steps.get(), _new.lin);
 	perf_end(_update_perf);
 
 	if (!ok) {
@@ -266,7 +292,9 @@ Vector4f MulticopterNrtControl::limit(const Vector4f &u, const Vector3f &w)
 	Vector4f out;
 	out(0) = math::constrain(u(0), _param_nrt_fmin.get(), _param_nrt_fmax.get());
 
-	for (int i = 1; i < 4; i++) { out(i) = math::constrain(u(i), -_param_nrt_wmax.get(), _param_nrt_wmax.get()); }
+	const float largest = _param_nrt_wmax.get() / (_lag > 0.f ? _lag : 1.f);
+
+	for (int i = 1; i < 4; i++) { out(i) = math::constrain(u(i), -largest, largest); }
 
 	for (int i = 0; i < 4; i++) {
 		if (fabsf(out(i) - u(i)) > 0.f) { _flags |= nrt_status_s::FLAG_LIMITED; }
@@ -277,7 +305,13 @@ Vector4f MulticopterNrtControl::limit(const Vector4f &u, const Vector3f &w)
 
 Vector4f MulticopterNrtControl::command(const Vector4f &u, const Vector3f &w)
 {
-	if (!rotors()) { return u; }
+	if (!rotors()) {
+		Vector4f out = u;
+
+		if (_lag > 0.f) { for (int i = 1; i < 4; i++) { out(i) *= _lag; } }
+
+		return out;
+	}
 
 	return limit(u, w) - damping(w);
 }
@@ -337,7 +371,7 @@ void MulticopterNrtControl::publishStatus(const nrt::State &x, hrt_abstime now)
 		status.position[i] = i < 3 ? x.p(i) : matrix::Eulerf(x.q).psi();
 		status.target[i] = r_ahead(i);
 		status.direction[i] = _direction(i);
-		status.u[i] = _u(i);
+		status.u[i] = rotors() ? _u(i) : _command(i);
 	}
 
 	_observer.disturbance().copyTo(status.disturbance);
@@ -417,7 +451,7 @@ void MulticopterNrtControl::Run()
 		_u(2) = LEVEL_GAIN * up(0);
 		_u(3) = 0.f;
 
-		if (rotors()) {     // torques that lead to these rates against the damping
+		if (model() == nrt::Input::Torques) {     // torques that lead to these rates against the damping
 			for (int i = 0; i < 3; i++) { _u(1 + i) *= _model.damping * _model.inertia(i); }
 		}
 
@@ -437,12 +471,12 @@ void MulticopterNrtControl::Run()
 				// As published: one Euler step over the period of the updates
 				const float period = math::max(1.f / math::max(_param_nrt_rate.get(), 1.f), dt);
 				_direction = _update.direction;
-				_u = limit(_u + _direction.emult(_alpha) * period, x.w);
+				_u = limit(_u + (_param_nrt_full.get() ? Vector4f(_full * _direction) : _direction.emult(_alpha)) * period, x.w);
 			}
 
 		} else {
 			perf_begin(_refresh_perf);
-			const bool hover = nearest() && nrt::distance2(_input, _model, _hover, x, _u) < nrt::distance2(_input, _model, _update.lin, x, _u);
+			const bool hover = nearest() && nrt::distance2(model(), _model, _hover, x, _u) < nrt::distance2(model(), _model, _update.lin, x, _u);
 
 			if (hover) { _flags |= nrt_status_s::FLAG_HOVER_LINEARIZATION; }
 
@@ -455,7 +489,7 @@ void MulticopterNrtControl::Run()
 				_direction.setZero();
 			}
 
-			_u = limit(nrt::step(_u, _direction, _alpha, dt), x.w);
+			_u = limit(_param_nrt_full.get() ? nrt::step(_u, _direction, _full, dt) : nrt::step(_u, _direction, _alpha, dt), x.w);
 			perf_end(_refresh_perf);
 		}
 	}

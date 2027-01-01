@@ -454,6 +454,28 @@ Vector4f step(const Vector4f &u, const Vector4f &direction, const Vector4f &alph
 	return out;
 }
 
+Vector4f step(const Vector4f &u, const Vector4f &direction, const matrix::SquareMatrix<float, 4> &alpha, float dt)
+{
+	// (I - exp(-A dt)) d from the series, over parts short enough that ten terms are exact in float
+	float size = 0.f;
+
+	for (int i = 0; i < 4; i++) { for (int j = 0; j < 4; j++) { size += alpha(i, j) * alpha(i, j); } }
+
+	const int parts = math::constrain(static_cast<int>(ceilf(sqrtf(size) * dt)), 1, 50);
+	Vector4f left = direction;     // what remains of the error
+
+	for (int k = 0; k < parts; k++) {
+		Vector4f term = left;
+
+		for (int n = 1; n <= 10; n++) {
+			term = Vector4f(alpha * term) * (-dt / parts / n);
+			left += term;
+		}
+	}
+
+	return u + direction - left;
+}
+
 void DisturbanceObserver::update(const Params &par, const State &x, float thrust, float bandwidth, float dt)
 {
 	const Vector3f model = Vector3f(0.f, 0.f, par.gravity) + x.q.rotateVector(Vector3f(0.f, 0.f, -thrust / par.mass));
