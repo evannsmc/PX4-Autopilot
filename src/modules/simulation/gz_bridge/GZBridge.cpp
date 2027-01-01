@@ -396,12 +396,12 @@ void GZBridge::magnetometerCallback(const gz::msgs::Magnetometer &msg)
 	report.device_id = id.devid;
 	report.temperature = this->_temperature;
 
-	// FIMEX: once we're on jetty or later
-	// The magnetometer plugin publishes in units of gauss and in a weird left handed coordinate system
-	// https://github.com/gazebosim/gz-sim/pull/2460
-	report.x = -msg.field_tesla().y();
-	report.y = -msg.field_tesla().x();
-	report.z = msg.field_tesla().z();
+	// Gauss, in the sensor's FLU frame, because server.config loads the Magnetometer system with use_earth_frame_ned=false.
+	// Without that, Gazebo puts the NED components of the field on the ENU axes of the world, which no swap of body axes can undo.
+	// Same correction as PX4 #28877, which also changes the unit to tesla and for that the noise in the vehicle models.
+	report.x = msg.field_tesla().x();
+	report.y = -msg.field_tesla().y();
+	report.z = -msg.field_tesla().z();
 
 	_sensor_mag_pub.publish(report);
 }
